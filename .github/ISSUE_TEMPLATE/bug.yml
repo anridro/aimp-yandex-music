@@ -1,0 +1,27 @@
+name: Ошибка или сбой
+description: Сообщить об ошибке плагина. Форму можно открыть уже заполненной из AIMP (Утилиты → Яндекс Музыка → Настройки… → «Самодиагностика и отчёт об ошибке»).
+title: "Ошибка: "
+labels: ["ошибка"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия плагина и AIMP
+      description: Например «плагин 0.1.0-beta.6, AIMP 5.40 x64».
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Что вы делали и что пошло не так. Можно одной фразой.
+    validations:
+      required: false
+  - type: textarea
+    id: diag
+    attributes:
+      label: Отчёт самодиагностики
+      description: Вставьте отчёт (Утилиты → Яндекс Музыка → Настройки… → «Самодиагностика»). В нём нет токена и названий ваших плейлистов.
+      render: text
+    validations:
+      required: false
