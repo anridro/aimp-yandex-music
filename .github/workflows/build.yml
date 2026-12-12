@@ -1,0 +1,106 @@
+name: build
+
+# Сборка на каждый push в main. Выпуск на GitHub — только по тегу v* (бета, если в версии есть «-»).
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # AIMP .NET SDK (martin211/aimp_dotnet), проверенная версия
+  AIMP_DOTNET_REF: 3b0eb0b80867bac198734c2a56cdb39769ec08ec
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: martin211/aimp_dotnet
+          ref: ${{ env.AIMP_DOTNET_REF }}
+          path: aimp_dotnet
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Сборка AIMP .NET SDK (шим x86/x64, AIMP.Host, AIMP.SDK)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = "aimp_dotnet/src"
+          msbuild "$root/SDK/AIMP.SDK/AIMP.SDK.csproj" /restore /p:Configuration=Release /nologo /v:m
+          if ($LASTEXITCODE) { throw "AIMP.SDK не собрался" }
+          msbuild "$root/SDK/AIMP.Host/AIMP.Host.csproj" /restore /p:Configuration=Release /nologo /v:m
+          if ($LASTEXITCODE) { throw "AIMP.Host не собрался" }
+          foreach ($p in 'Win32', 'x64') {
+            msbuild "$root/SDK/aimp_dotnet/Aimp.Shim.vcxproj" /p:Configuration=Release /p:Platform=$p /m /nologo /v:m
+            if ($LASTEXITCODE) { throw "шим $p не собрался" }
+          }
+          New-Item sdk -ItemType Directory -Force | Out-Null
+          foreach ($n in 'AIMP.SDK.dll', 'AIMP.Host.dll') {
+            $f = Get-ChildItem aimp_dotnet -Recurse -Filter $n | Where-Object { $_.FullName -notmatch '\\obj\\' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if (-not $f) { throw "не найден $n" }
+            Copy-Item $f.FullName sdk/
+          }
+          foreach ($a in 'x86', 'x64') {
+            $f = Get-ChildItem "$root/SDK/bin/$a/Release" -Filter 'aimp_dotnet.dll' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $f) { $f = Get-ChildItem aimp_dotnet -Recurse -Filter 'aimp_dotnet.dll' | Where-Object { $_.FullName -match "\\$a\\" -or ($a -eq 'x86' -and $_.FullName -match '\\Win32\\') } | Select-Object -First 1 }
+            if (-not $f) { throw "не найден шим $a" }
+            Copy-Item $f.FullName "sdk/aimp_dotnet_$a.dll"
+          }
+          Get-ChildItem sdk | Format-Table Name, Length
+
+      - name: Версия
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tag = $env:GITHUB_REF.Substring(11)
+            if ($tag -ne $v) { throw "Тег v$tag не совпадает с VERSION ($v)" }
+          }
+          $num = ($v -split '-')[0]
+          $beta = if ($v -match '-[^.]*\.(\d+)$') { $Matches[1] } else { '0' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "numeric=$num.$beta" >> $env:GITHUB_OUTPUT
+          (Get-Content src/BuildInfo.cs -Raw).Replace('"dev"', "`"$v`"") | Set-Content src/BuildInfo.cs -Encoding utf8
+
+      - name: Сборка плагина
+        shell: pwsh
+        run: |
+          msbuild src/YandexMusic.csproj /restore /p:Configuration=Release /p:AimpSdkDir="$PWD\sdk" /p:Version=${{ steps.ver.outputs.numeric }} /p:InformationalVersion=${{ steps.ver.outputs.version }} /nologo /v:m
+          if ($LASTEXITCODE) { throw "плагин не собрался" }
+
+      - name: Упаковка
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dll = Get-ChildItem src/bin -Recurse -Filter YandexMusic_plugin.dll | Select-Object -First 1
+          foreach ($a in 'x86', 'x64') {
+            $d = "out/$a/YandexMusic"
+            New-Item $d -ItemType Directory -Force | Out-Null
+            Copy-Item "sdk/aimp_dotnet_$a.dll" "$d/YandexMusic.dll"
+            Copy-Item sdk/AIMP.SDK.dll, sdk/AIMP.Host.dll, $dll.FullName $d
+            Copy-Item docs/install.txt "$d/Установка.txt"
+            Compress-Archive -Path $d -DestinationPath "out/YandexMusic-$a.zip" -Force
+          }
+          Get-ChildItem out -Filter *.zip | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YandexMusic-${{ steps.ver.outputs.version }}
+          path: out/*.zip
+
+      - name: Выпуск на GitHub
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ contains(steps.ver.outputs.version, '-') && format('Бета {0}', steps.ver.outputs.version) || steps.ver.outputs.version }}
+          prerelease: ${{ contains(steps.ver.outputs.version, '-') }}
+          body_path: docs/release-notes.md
+          files: out/*.zip

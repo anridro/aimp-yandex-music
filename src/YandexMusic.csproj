@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Managed-часть плагина. Собирается против AIMP.SDK.dll из martin211/aimp_dotnet
+       (путь передаёт сборка: /p:AimpSdkDir=...). -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>YandexMusic_plugin</AssemblyName>
+    <RootNamespace>AimpYandexMusic</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Nullable>disable</Nullable>
+    <Deterministic>true</Deterministic>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <Product>Яндекс Музыка для AIMP</Product>
+    <Company>anridro</Company>
+    <Copyright>© 2026 anridro</Copyright>
+    <AimpSdkDir Condition="'$(AimpSdkDir)' == ''">$(MSBuildThisFileDirectory)..\sdk</AimpSdkDir>
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="AIMP.SDK">
+      <HintPath>$(AimpSdkDir)\AIMP.SDK.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="WindowsBase" />
+  </ItemGroup>
+
+</Project>
