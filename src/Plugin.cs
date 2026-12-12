@@ -38,6 +38,7 @@ namespace AimpYandexMusic
         private bool _waveLoading;
         private string _currentId;
         private DateTime _lastPlaybackError = DateTime.MinValue;
+        private int _failStreak;
         private LoginForm _loginForm;
         private SearchForm _searchForm;
         private PlaylistsForm _playlistsForm;
@@ -610,12 +611,30 @@ namespace AimpYandexMusic
             });
         }
 
+        /// <summary>
+        /// Трек не открылся. Если подряд не открываются несколько треков, останавливаем плеер,
+        /// иначе AIMP за секунды пролистает весь плейлист.
+        /// </summary>
         internal void NotifyPlaybackError(string id, string message)
         {
-            if (DateTime.UtcNow - _lastPlaybackError < TimeSpan.FromSeconds(5)) return;
-            _lastPlaybackError = DateTime.UtcNow;
-            Ui.Toast("Не удалось открыть " + TrackName(id) + ":\n" + message, 6000);
+            var now = DateTime.UtcNow;
+            _failStreak = now - _lastPlaybackError < TimeSpan.FromSeconds(15) ? _failStreak + 1 : 1;
+            _lastPlaybackError = now;
+            if (_failStreak == 3)
+            {
+                Log.Error("Три трека подряд не открылись — останавливаю воспроизведение");
+                Ui.Post(() => Player.ServicePlayer.Stop());
+                Ui.Toast("Треки не открываются, воспроизведение остановлено:\n" + message +
+                         "\n\nНастройки → «Самодиагностика и отчёт об ошибке»", 10000);
+            }
+            else if (_failStreak == 1)
+            {
+                Ui.Toast("Не удалось открыть " + TrackName(id) + ":\n" + message, 6000);
+            }
         }
+
+        /// <summary>Трек успешно открылся — сбрасываем счётчик ошибок.</summary>
+        internal void NotifyPlaybackOk() => _failStreak = 0;
 
         // ================================================================ обновления и диагностика
 

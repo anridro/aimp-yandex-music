@@ -30,6 +30,7 @@ namespace AimpYandexMusic
             try
             {
                 var buf = TrackBuffer.Open(_api(), id);
+                Plugin.Instance?.NotifyPlaybackOk();
                 return new AimpActionResult<IAimpStream>(new TrackStream(buf, offset, size));
             }
             catch (Exception e)

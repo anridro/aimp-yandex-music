@@ -61,7 +61,24 @@ namespace AimpYandexMusic
         {
             using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec)))
             {
-                try { return await Http.SendAsync(r, opt, cts.Token).ConfigureAwait(false); }
+                try
+                {
+                    // .NET Framework сам не идёт по перенаправлениям 307/308, а сервер файлов Яндекса отвечает 308
+                    for (var hops = 0; ; hops++)
+                    {
+                        var resp = await Http.SendAsync(r, opt, cts.Token).ConfigureAwait(false);
+                        var code = (int)resp.StatusCode;
+                        if ((code != 307 && code != 308) || hops >= 5 || resp.Headers.Location == null || r.Method != HttpMethod.Get)
+                            return resp;
+                        var next = resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location : new Uri(r.RequestUri, resp.Headers.Location);
+                        resp.Dispose();
+                        var r2 = new HttpRequestMessage(HttpMethod.Get, next);
+                        foreach (var h in r.Headers)
+                            if (!string.Equals(h.Key, "Authorization", StringComparison.OrdinalIgnoreCase) || next.Host == r.RequestUri.Host)
+                                r2.Headers.TryAddWithoutValidation(h.Key, h.Value);
+                        r = r2;
+                    }
+                }
                 catch (TaskCanceledException) { throw new YandexException("Сервер не ответил за " + timeoutSec + " с"); }
                 catch (HttpRequestException e) { throw new YandexException("Нет связи: " + (e.InnerException?.Message ?? e.Message)); }
             }
