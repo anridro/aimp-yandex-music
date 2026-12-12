@@ -19,7 +19,11 @@ namespace AimpYandexMusic
         private static readonly LinkedList<TrackBuffer> Recent = new LinkedList<TrackBuffer>();
         private const int Keep = 3;
 
+        /// <summary>Как пришёл последний открытый трек (для подсказки и отчёта).</summary>
+        public static (string id, TrackLink link) LastLink;
+
         public readonly string Id;
+        public readonly string Key;
         public readonly bool Preview;
         private readonly object _lock = new object();
         private byte[] _data;
@@ -28,17 +32,24 @@ namespace AimpYandexMusic
         private bool _done;
         private string _error;
 
-        private TrackBuffer(string id, bool preview) { Id = id; Preview = preview; }
+        private TrackBuffer(string id, string key, bool preview) { Id = id; Key = key; Preview = preview; }
+
+        /// <summary>Забыть скачанные треки (после смены качества).</summary>
+        public static void Forget()
+        {
+            lock (Recent) Recent.Clear();
+        }
 
         public long Length { get { lock (_lock) return _length; } }
 
-        public static TrackBuffer Open(YandexApi api, string id)
+        public static TrackBuffer Open(YandexApi api, string id, Quality quality)
         {
+            var key = id + "|" + quality;
             lock (Recent)
             {
                 foreach (var b in Recent)
                 {
-                    if (b.Id != id) continue;
+                    if (b.Key != key) continue;
                     lock (b._lock)
                         if (b._error == null)
                         {
@@ -50,8 +61,8 @@ namespace AimpYandexMusic
             }
 
             var link = api.ResolveUrl(id).GetAwaiter().GetResult();
-            var buf = new TrackBuffer(id, link.preview);
-            var resp = YandexApi.Send(new HttpRequestMessage(HttpMethod.Get, link.url), 30, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            var buf = new TrackBuffer(id, key, link.Preview);
+            var resp = YandexApi.Send(new HttpRequestMessage(HttpMethod.Get, link.Url), 30, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
             if (!resp.IsSuccessStatusCode)
             {
                 resp.Dispose();
@@ -75,7 +86,8 @@ namespace AimpYandexMusic
                     buf._done = true;
                 }
             }
-            Log.Info("Трек " + id + ": " + (link.preview ? "только отрывок (нет Плюса), " : "") + (link.bitrate > 0 ? link.bitrate + " кбит/с, " : "") + (buf._length / 1024) + " КБ");
+            Log.Info("Трек " + id + ": " + link.Describe() + ", " + (buf._length / 1024) + " КБ");
+            LastLink = (id, link);
 
             lock (Recent)
             {

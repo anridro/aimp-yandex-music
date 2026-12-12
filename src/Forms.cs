@@ -300,8 +300,8 @@ namespace AimpYandexMusic
 
             p.Controls.Add(Head("Воспроизведение"));
             p.Controls.Add(new Label { AutoSize = true, Text = "Качество:" });
-            _quality = Combo("Высокое — до 320 кбит/с", "Экономное — 192 кбит/с");
-            _quality.SelectedIndex = s.HighQuality ? 0 : 1;
+            _quality = Combo(Settings.QualityName(Quality.Economy), Settings.QualityName(Quality.High), Settings.QualityName(Quality.Lossless) + " — если у трека нет FLAC, играет MP3 320");
+            _quality.SelectedIndex = (int)s.Quality;
             p.Controls.Add(_quality);
             p.Controls.Add(new Label { AutoSize = true, Text = "Музыка, созданная ИИ (по пометкам Яндекса):" });
             _ai = Combo("Играть всё", "Пропускать треки с пометкой «ИИ» и «частично ИИ»", "Пропускать всё, где есть пометка об ИИ (и «возможно»)");
@@ -369,11 +369,12 @@ namespace AimpYandexMusic
         private void Apply()
         {
             var s = Plugin.Instance.Settings;
-            s.HighQuality = _quality.SelectedIndex == 0;
             s.Ai = (AiMode)Math.Max(0, _ai.SelectedIndex);
             s.AutoUpdate = _auto.Checked;
             s.BetaUpdates = _beta.Checked;
             s.Save();
+            var q = (Quality)Math.Max(0, _quality.SelectedIndex);
+            if (q != s.Quality) Plugin.Instance.SetQuality(q);
         }
     }
 

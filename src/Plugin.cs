@@ -155,6 +155,15 @@ namespace AimpYandexMusic
                 Child(root, prefix + "playlists", "Мои плейлисты…", ShowPlaylists);
                 Child(root, prefix + "chart", "Чарт", OpenChart);
                 Child(root, prefix + "search", "Поиск…", ShowSearch);
+                var quality = Child(root, prefix + "quality", "Качество", null);
+                foreach (var q in new[] { Quality.Lossless, Quality.High, Quality.Economy })
+                {
+                    var qq = q;
+                    var qi = Child(quality, prefix + "quality." + (int)q, Settings.QualityName(q), () => SetQuality(qq));
+                    qi.Style = MenuItemStyle.RadioBox;
+                    qi.OnShow += (s, e) => Safe("меню", () => qi.Checked = Settings.Quality == qq);
+                }
+                quality.OnShow += (s, e) => Safe("меню", () => quality.Name = "Качество: " + Settings.QualityName(Settings.Quality));
                 Child(root, prefix + "sep1", "-", null);
                 var like = Child(root, prefix + "like", "♥ Мне нравится (текущий трек)", ToggleLikeCurrent);
                 like.OnShow += (s, e) => Safe("меню", () =>
@@ -202,6 +211,8 @@ namespace AimpYandexMusic
             Act("like", "Мне нравится / убрать (текущий трек)", ToggleLikeCurrent);
             Act("dislike", "Не нравится — пропустить", DislikeCurrent);
             Act("wave", "Запустить «Мою волну»", StartWave);
+            Act("quality", "Переключить качество (FLAC → 320 → 192)", () =>
+                SetQuality(Settings.Quality == Quality.Lossless ? Quality.High : Settings.Quality == Quality.High ? Quality.Economy : Quality.Lossless));
         }
 
         private static void Safe(string what, Action a)
@@ -484,6 +495,53 @@ namespace AimpYandexMusic
             }
         }
 
+        // ================================================================ качество
+
+        /// <summary>Сменить качество и сразу перезапустить играющий трек Яндекса с той же секунды.</summary>
+        internal void SetQuality(Quality q)
+        {
+            var changed = Settings.Quality != q;
+            Settings.Quality = q;
+            Settings.Save();
+            Api.ForgetLinks();
+            TrackBuffer.Forget();
+            Log.Info("Качество: " + Settings.QualityName(q));
+            if (!changed) return;
+
+            var id = CurrentId();
+            IAimpPlaylistItem item = null;
+            double pos = 0;
+            var playing = false;
+            try
+            {
+                item = Player.ServicePlayer.CurrentPlaylistItem;
+                pos = Player.ServicePlayer.Position;
+                playing = Player.ServicePlayer.State == AimpPlayerState.Playing;
+            }
+            catch { }
+            if (id == null || item == null || !playing)
+            {
+                Ui.Toast("Качество: " + Settings.QualityName(q) + "\nСо следующего трека");
+                return;
+            }
+            Ui.Toast("Качество: " + Settings.QualityName(q) + "\nПерезапускаю трек…");
+            Run("Смена качества", async () =>
+            {
+                await Ui.OnUi(() => { Player.ServicePlayer.Play(item); });
+                // позицию ставим, когда AIMP откроет новый файл
+                for (var i = 0; i < 40; i++)
+                {
+                    await Task.Delay(250);
+                    var ready = await Ui.OnUi(() => CurrentId() == id && Player.ServicePlayer.Duration > 0);
+                    if (!ready) continue;
+                    if (pos > 1) await Ui.OnUi(() => { Player.ServicePlayer.Position = pos; });
+                    break;
+                }
+                var link = TrackBuffer.LastLink;
+                if (link.id == id && link.link != null) Ui.Toast("Играет: " + link.link.Describe());
+            });
+        }
+
         // ================================================================ текущий трек
 
         private string CurrentId()
@@ -676,7 +734,7 @@ namespace AimpYandexMusic
             sb.AppendLine("AIMP " + AimpVersionText());
             sb.AppendLine("Windows: " + Environment.OSVersion.VersionString + (Environment.Is64BitOperatingSystem ? " x64" : " x86") + ", CLR " + Environment.Version);
             sb.AppendLine("Вход: " + (Settings.LoggedIn ? "да" : "нет") + ", Плюс: " + (Settings.HasPlus ? "есть" : "нет"));
-            sb.AppendLine("Качество: " + (Settings.HighQuality ? "высокое" : "экономное") + ", ИИ-фильтр: " + Settings.Ai + ", автообновление: " + (Settings.AutoUpdate ? "да" : "нет") + (Settings.BetaUpdates ? " (бета)" : ""));
+            sb.AppendLine("Качество: " + Settings.QualityName(Settings.Quality) + ", ИИ-фильтр: " + Settings.Ai + ", автообновление: " + (Settings.AutoUpdate ? "да" : "нет") + (Settings.BetaUpdates ? " (бета)" : ""));
             sb.AppendLine();
             sb.AppendLine("— Проверки");
 
@@ -715,8 +773,8 @@ namespace AimpYandexMusic
                     await Step("Ссылка на файл трека", async () =>
                     {
                         var l = await Api.ResolveUrl(testId);
-                        url = l.url;
-                        return (l.bitrate > 0 ? l.bitrate + " кбит/с" : "из кэша") + (l.preview ? ", только отрывок" : "");
+                        url = l.Url;
+                        return l.Describe();
                     });
                     if (url != null)
                         await Step("Загрузка файла (64 КБ)", async () =>
@@ -737,6 +795,8 @@ namespace AimpYandexMusic
                 var u = await Updater.Check(Settings.BetaUpdates);
                 return "последняя версия " + (u.Version == "" ? "—" : u.Version) + (u.Newer ? " (новее вашей)" : "");
             });
+            var last = TrackBuffer.LastLink;
+            if (last.link != null) sb.AppendLine("Последний открытый трек " + last.id + ": " + last.link.Describe());
             sb.AppendLine();
             sb.AppendLine("— Журнал (последние 80 строк)");
             sb.AppendLine(Log.Tail(80));

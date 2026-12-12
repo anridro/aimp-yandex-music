@@ -29,7 +29,8 @@ namespace AimpYandexMusic
             if (id == null) return new AimpActionResult<IAimpStream>(ActionResultType.InvalidArguments);
             try
             {
-                var buf = TrackBuffer.Open(_api(), id);
+                var api = _api();
+                var buf = TrackBuffer.Open(api, id, api.Quality);
                 Plugin.Instance?.NotifyPlaybackOk();
                 return new AimpActionResult<IAimpStream>(new TrackStream(buf, offset, size));
             }
@@ -81,7 +82,6 @@ namespace AimpYandexMusic
             if (!string.IsNullOrEmpty(t.Genre)) fi.Genre = t.Genre;
             if (t.DurationSec > 0) fi.Duration = t.DurationSec;
             fi.URL = "https://music.yandex.ru/track/" + t.Id;
-            fi.Codec = "MP3";
         }
     }
 }

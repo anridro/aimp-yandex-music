@@ -11,6 +11,18 @@ using System.Threading.Tasks;
 
 namespace AimpYandexMusic
 {
+    internal sealed class TrackLink
+    {
+        public string Url;
+        public string Codec;
+        public int Bitrate;
+        public bool Preview;
+
+        public string Describe() =>
+            (Codec != null && Codec.StartsWith("flac") ? "FLAC" + (Codec == "flac-mp4" ? " (MP4)" : "") : "MP3" + (Bitrate > 0 ? " " + Bitrate : "")) +
+            (Preview ? ", только отрывок" : "");
+    }
+
     internal sealed class YandexException : Exception
     {
         public int Status { get; }
@@ -27,13 +39,15 @@ namespace AimpYandexMusic
         private const string ClientSecret = "53bc75238f0c4d08a118e51fe9203300";
         private const string ApiClient = "YandexMusicAndroid/24023621";
         private const string SignSalt = "XGRlBW9FXlekgbPrRHuSiA";
+        private const string DesktopSignKey = "kzqU4XhfCaY6B6JTHODeq5";
+        private const string DesktopClient = "YandexMusicDesktopAppWindows/5.95.0";
         private const string Api = "https://api.music.yandex.net/";
         private const string OAuth = "https://oauth.yandex.ru/";
         public const string WaveStation = "user:onyourwave";
 
         public static readonly HttpClient Http;
         private readonly Settings _s;
-        private readonly Dictionary<string, (DateTime at, string url, bool preview)> _links = new Dictionary<string, (DateTime, string, bool)>();
+        private readonly Dictionary<string, (DateTime at, TrackLink link)> _links = new Dictionary<string, (DateTime, TrackLink)>();
 
         static YandexApi()
         {
@@ -46,12 +60,14 @@ namespace AimpYandexMusic
 
         public YandexApi(Settings settings) { _s = settings; }
 
+        public Quality Quality => _s.Quality;
+
         // ------------------------------------------------------------ транспорт
 
-        private HttpRequestMessage Req(HttpMethod m, string url, bool auth = true)
+        private HttpRequestMessage Req(HttpMethod m, string url, bool auth = true, string client = ApiClient)
         {
             var r = new HttpRequestMessage(m, url);
-            r.Headers.TryAddWithoutValidation("X-Yandex-Music-Client", ApiClient);
+            r.Headers.TryAddWithoutValidation("X-Yandex-Music-Client", client);
             r.Headers.TryAddWithoutValidation("Accept-Language", "ru");
             if (auth && _s.LoggedIn) r.Headers.TryAddWithoutValidation("Authorization", "OAuth " + _s.Token);
             return r;
@@ -276,16 +292,36 @@ namespace AimpYandexMusic
 
         // ------------------------------------------------------------ ссылка на файл
 
-        /// <summary>Прямая ссылка на MP3. preview — Яндекс отдал только отрывок (нет Плюса).</summary>
-        public async Task<(string url, bool preview, int bitrate)> ResolveUrl(string id)
+        public void ForgetLinks()
         {
-            var key = id + "|" + _s.HighQuality;
+            lock (_links) _links.Clear();
+        }
+
+        /// <summary>Прямая ссылка на файл трека в выбранном качестве.</summary>
+        public async Task<TrackLink> ResolveUrl(string id)
+        {
+            var q = _s.Quality;
+            var key = id + "|" + q;
             lock (_links)
             {
-                if (_links.TryGetValue(key, out var c) && DateTime.UtcNow - c.at < TimeSpan.FromMinutes(5)) return (c.url, c.preview, 0);
+                if (_links.TryGetValue(key, out var c) && DateTime.UtcNow - c.at < TimeSpan.FromMinutes(5)) return c.link;
             }
+            TrackLink link = null;
+            if (q == Quality.Lossless)
+            {
+                try { link = await ResolveFileInfo(id, "lossless", "flac,flac-mp4").ConfigureAwait(false); }
+                catch (Exception e) { Log.Info("FLAC для " + id + " не получен: " + e.Message); }
+                if (link == null) Log.Info("Трек " + id + ": FLAC недоступен, играю MP3");
+            }
+            if (link == null) link = await ResolveDownloadInfo(id, q == Quality.Economy ? 192 : 1000).ConfigureAwait(false);
+            lock (_links) _links[key] = (DateTime.UtcNow, link);
+            return link;
+        }
+
+        /// <summary>Старый способ (download-info): только MP3, зато без подписи приложения.</summary>
+        private async Task<TrackLink> ResolveDownloadInfo(string id, int maxRate)
+        {
             var list = J.Arr(await Get("tracks/" + id + "/download-info").ConfigureAwait(false));
-            var maxRate = _s.HighQuality ? 1000 : 192;
             object best = null;
             long bestRate = -1;
             var bestPreview = true;
@@ -315,9 +351,42 @@ namespace AimpYandexMusic
             var s = Tag("s");
             if (host == "" || path == "" || ts == "" || s == "") throw new YandexException("Яндекс прислал непонятную ссылку на файл");
             var sign = Md5(SignSalt + path.Substring(1) + s);
-            var url = "https://" + host + "/get-mp3/" + sign + "/" + ts + path;
-            lock (_links) _links[key] = (DateTime.UtcNow, url, bestPreview);
-            return (url, bestPreview, (int)bestRate);
+            return new TrackLink
+            {
+                Url = "https://" + host + "/get-mp3/" + sign + "/" + ts + path,
+                Preview = bestPreview,
+                Bitrate = (int)bestRate,
+                Codec = "mp3"
+            };
+        }
+
+        /// <summary>
+        /// Новый способ (get-file-info, как у настольного приложения Яндекса): умеет FLAC.
+        /// Берём только незашифрованный вариант (transport=raw).
+        /// </summary>
+        private async Task<TrackLink> ResolveFileInfo(string id, string quality, string codecs)
+        {
+            const string transport = "raw";
+            var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+            string sign;
+            using (var h = new HMACSHA256(Encoding.UTF8.GetBytes(DesktopSignKey)))
+                sign = Convert.ToBase64String(h.ComputeHash(Encoding.UTF8.GetBytes(ts + id + quality + codecs.Replace(",", "") + transport)));
+            sign = sign.Substring(0, sign.Length - 1);
+            var url = Api + "get-file-info?ts=" + ts + "&trackId=" + Uri.EscapeDataString(id) + "&quality=" + quality +
+                      "&codecs=" + Uri.EscapeDataString(codecs) + "&transports=" + transport + "&sign=" + Uri.EscapeDataString(sign);
+            using (var resp = await Send(Req(HttpMethod.Get, url, client: DesktopClient)).ConfigureAwait(false))
+            {
+                var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) throw new YandexException("get-file-info: HTTP " + (int)resp.StatusCode);
+                var o = J.Parse(body);
+                var info = J.Get(o, "result", "downloadInfo") ?? J.Get(o, "downloadInfo") ?? J.Get(o, "result");
+                var u = J.Str(info, "url") ?? J.Arr(info, "urls").Select(x => x?.ToString()).FirstOrDefault(x => !string.IsNullOrEmpty(x));
+                var tr = J.Str(info, "transport");
+                var codec = J.Str(info, "codec") ?? "?";
+                if (string.IsNullOrEmpty(u) || (tr != null && tr != "raw")) return null;
+                if (!codec.StartsWith("flac")) return null; // просили FLAC — иначе лучше обычный MP3 320
+                return new TrackLink { Url = u, Codec = codec, Bitrate = (int)J.Long(info, "bitrate"), Preview = false };
+            }
         }
 
         private static string Md5(string text)

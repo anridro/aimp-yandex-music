@@ -5,6 +5,13 @@ using System.Text;
 
 namespace AimpYandexMusic
 {
+    internal enum Quality
+    {
+        Economy = 0,   // MP3 192 кбит/с
+        High = 1,      // MP3 до 320 кбит/с
+        Lossless = 2   // FLAC, если есть; иначе MP3 320
+    }
+
     internal enum AiMode
     {
         Off = 0,       // играть всё
@@ -22,7 +29,7 @@ namespace AimpYandexMusic
         public string Login = "";
         public bool HasPlus;
         public string DeviceId = "";
-        public bool HighQuality = true;
+        public Quality Quality = Quality.High;
         public AiMode Ai = AiMode.SkipSure;
         public bool AutoUpdate = true;
         public bool BetaUpdates = true;
@@ -31,6 +38,9 @@ namespace AimpYandexMusic
         public Dictionary<string, string> AiCache = new Dictionary<string, string>();
 
         public bool LoggedIn => !string.IsNullOrEmpty(Token);
+
+        public static string QualityName(Quality q) =>
+            q == Quality.Lossless ? "Без потерь (FLAC)" : q == Quality.High ? "Высокое (MP3 320)" : "Экономное (MP3 192)";
 
         public Settings(string profileDir)
         {
@@ -54,7 +64,8 @@ namespace AimpYandexMusic
                 Login = J.Str(o, "login") ?? "";
                 HasPlus = J.Bool(o, false, "hasPlus");
                 DeviceId = J.Str(o, "deviceId") ?? "";
-                HighQuality = J.Bool(o, true, "highQuality");
+                if (J.Get(o, "quality") != null) Quality = (Quality)Math.Max(0, Math.Min(2, J.Long(o, "quality")));
+                else Quality = J.Bool(o, true, "highQuality") ? Quality.High : Quality.Economy; // настройка до beta.4
                 Ai = (AiMode)J.Long(o, "ai");
                 if (J.Get(o, "ai") == null) Ai = AiMode.SkipSure;
                 AutoUpdate = J.Bool(o, true, "autoUpdate");
@@ -92,7 +103,7 @@ namespace AimpYandexMusic
                         ["login"] = Login,
                         ["hasPlus"] = HasPlus,
                         ["deviceId"] = DeviceId,
-                        ["highQuality"] = HighQuality,
+                        ["quality"] = (int)Quality,
                         ["ai"] = (int)Ai,
                         ["autoUpdate"] = AutoUpdate,
                         ["betaUpdates"] = BetaUpdates,
