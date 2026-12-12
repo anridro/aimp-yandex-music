@@ -341,13 +341,16 @@ namespace AimpYandexMusic
             }
             TrackCache.Put(list);
             var idx = startTrack == null ? 0 : Math.Max(0, list.IndexOf(startTrack));
-            var pl = GetOrCreatePlaylist(name);
-            AddToPlaylist(pl, list);
-            var item = pl.GetItem(idx);
-            var played = item.ResultType == ActionResultType.OK && item.Result != null
-                ? Player.ServicePlayer.Play(item.Result)
-                : Player.ServicePlayer.Play(pl);
-            if (played.ResultType != ActionResultType.OK) Log.Error("AIMP не начал воспроизведение: " + played.ResultType);
+            await Ui.OnUi(() =>
+            {
+                var pl = GetOrCreatePlaylist(name);
+                AddToPlaylist(pl, list);
+                var item = pl.GetItem(idx);
+                var played = item.ResultType == ActionResultType.OK && item.Result != null
+                    ? Player.ServicePlayer.Play(item.Result)
+                    : Player.ServicePlayer.Play(pl);
+                if (played.ResultType != ActionResultType.OK) Log.Error("AIMP не начал воспроизведение: " + played.ResultType);
+            });
             Log.Info("«" + name + "»: " + list.Count + " треков");
         }
 
@@ -359,10 +362,14 @@ namespace AimpYandexMusic
                 var list = tracks.Where(t => t.Available).ToList();
                 list = await Task.Run(() => Api.FilterAi(list));
                 TrackCache.Put(list);
-                var r = Player.ServicePlaylistManager.GetActivePlaylist();
-                var pl = r.ResultType == ActionResultType.OK && r.Result != null ? r.Result : GetOrCreatePlaylist("Яндекс Музыка");
-                AddToPlaylist(pl, list);
-                Ui.Toast("Добавлено треков: " + list.Count + " → «" + pl.Name + "»");
+                var plName = await Ui.OnUi(() =>
+                {
+                    var r = Player.ServicePlaylistManager.GetActivePlaylist();
+                    var pl = r.ResultType == ActionResultType.OK && r.Result != null ? r.Result : GetOrCreatePlaylist("Яндекс Музыка");
+                    AddToPlaylist(pl, list);
+                    return pl.Name;
+                });
+                Ui.Toast("Добавлено треков: " + list.Count + " → «" + plName + "»");
             });
         }
 
@@ -444,23 +451,31 @@ namespace AimpYandexMusic
             _waveLoading = true;
             try
             {
-                var pl = FindPlaylist(WaveName);
-                if (pl == null) return;
                 var have = new HashSet<string>();
                 string lastId = null;
-                var n = pl.GetItemCount();
-                for (var i = 0; i < n; i++)
+                var found = await Ui.OnUi(() =>
                 {
-                    var id = Track.IdFromUri(pl.GetItem(i).Result?.FileName);
-                    if (id == null) continue;
-                    have.Add(id);
-                    lastId = id;
-                }
+                    var pl0 = FindPlaylist(WaveName);
+                    if (pl0 == null) return false;
+                    var n = pl0.GetItemCount();
+                    for (var i = 0; i < n; i++)
+                    {
+                        var id = Track.IdFromUri(pl0.GetItem(i).Result?.FileName);
+                        if (id == null) continue;
+                        have.Add(id);
+                        lastId = id;
+                    }
+                    return true;
+                });
+                if (!found) return;
                 var tracks = await NextWaveTracks(TrackCache.Get(lastId)?.QueueId ?? lastId, have);
                 if (tracks.Count == 0) return;
                 TrackCache.Put(tracks);
-                pl = FindPlaylist(WaveName); // за время загрузки плейлист могли закрыть
-                if (pl != null) AddToPlaylist(pl, tracks);
+                await Ui.OnUi(() =>
+                {
+                    var pl = FindPlaylist(WaveName); // за время загрузки плейлист могли закрыть
+                    if (pl != null) AddToPlaylist(pl, tracks);
+                });
             }
             finally
             {
@@ -529,7 +544,7 @@ namespace AimpYandexMusic
                     _ = Task.Run(() => Api.WaveFeedback(batch, "skip", q, played));
                 }
                 Ui.Toast("✕ Больше не предложу " + TrackName(id));
-                if (CurrentId() == id) Player.ServicePlayer.GoToNext();
+                await Ui.OnUi(() => { if (CurrentId() == id) Player.ServicePlayer.GoToNext(); });
             });
         }
 
@@ -582,14 +597,14 @@ namespace AimpYandexMusic
                     {
                         Log.Info("Пропуск ИИ-трека " + id + " (" + lvl + ")");
                         Ui.Toast(TrackName(id) + " — помечен как ИИ, пропускаю");
-                        Player.ServicePlayer.GoToNext();
+                        await Ui.OnUi(() => { if (CurrentId() == id) Player.ServicePlayer.GoToNext(); });
                         return;
                     }
                 }
                 if (wave && left <= 3) await WaveMore();
                 if (await TrackCache.LoadCover(id) && _currentId == id)
                 {
-                    try { Player.ServicePlayer.CurrentPlaylistItem?.ReloadInfo(); }
+                    try { await Ui.OnUi(() => { Player.ServicePlayer.CurrentPlaylistItem?.ReloadInfo(); }); }
                     catch (Exception e) { Log.Info("Обложка не обновлена: " + e.Message); }
                 }
             });

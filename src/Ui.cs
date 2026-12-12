@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace AimpYandexMusic
@@ -43,6 +44,38 @@ namespace AimpYandexMusic
                 Log.Error("Не удалось вернуться в главный поток", e);
             }
         }
+
+        /// <summary>
+        /// Выполнить в главном потоке AIMP и дождаться результата. AIMP отвечает AccessDenied,
+        /// если плейлистами и плеером управляют из другого потока, поэтому все вызовы AIMP
+        /// после сетевых запросов идут через этот метод.
+        /// </summary>
+        public static Task<T> OnUi<T>(Func<T> f)
+        {
+            var c = _ctl;
+            if (c == null || c.IsDisposed) return Task.FromException<T>(new InvalidOperationException("Плагин остановлен"));
+            if (!c.InvokeRequired)
+            {
+                try { return Task.FromResult(f()); }
+                catch (Exception e) { return Task.FromException<T>(e); }
+            }
+            var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                c.BeginInvoke((MethodInvoker)(() =>
+                {
+                    try { tcs.SetResult(f()); }
+                    catch (Exception e) { tcs.SetException(e); }
+                }));
+            }
+            catch (Exception e)
+            {
+                tcs.TrySetException(e);
+            }
+            return tcs.Task;
+        }
+
+        public static Task OnUi(Action a) => OnUi(() => { a(); return true; });
 
         public static void Toast(string text, int ms = 2500) => Post(() => ToastForm.Show(text, ms));
 
