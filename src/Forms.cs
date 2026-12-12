@@ -280,7 +280,7 @@ namespace AimpYandexMusic
         private readonly CheckBox _beta;
         private readonly Label _updStatus;
 
-        public SettingsForm() : base("Яндекс Музыка — настройки", 480, 430)
+        public SettingsForm() : base("Яндекс Музыка — настройки", 480, 540)
         {
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -307,6 +307,15 @@ namespace AimpYandexMusic
             _ai = Combo("Играть всё", "Пропускать треки с пометкой «ИИ» и «частично ИИ»", "Пропускать всё, где есть пометка об ИИ (и «возможно»)");
             _ai.SelectedIndex = (int)s.Ai;
             p.Controls.Add(_ai);
+
+            p.Controls.Add(Head("Горячие клавиши"));
+            p.Controls.Add(new Label
+            {
+                AutoSize = true, MaximumSize = new Size(440, 0), ForeColor = SystemColors.GrayText,
+                Text = "Лайк, дизлайк, «Моя волна» и смена качества — горячими клавишами, даже когда AIMP свёрнут: " +
+                       "Настройки AIMP → Горячие клавиши → группа «Яндекс Музыка». " +
+                       "А ещё — правый щелчок по треку в плейлисте и меню значка AIMP в трее."
+            });
 
             p.Controls.Add(Head("Обновления"));
             _auto = new CheckBox { AutoSize = true, Text = "Проверять обновления при запуске AIMP", Checked = s.AutoUpdate };

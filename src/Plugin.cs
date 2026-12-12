@@ -62,6 +62,8 @@ namespace AimpYandexMusic
 
             BuildMenu(ParentMenuType.CommonUtilities, "main.");
             BuildMenu(ParentMenuType.PlayerTray, "tray.");
+            BuildQuickLikeMenu(ParentMenuType.PlayerTray, "trayquick.");
+            BuildPlaylistContextMenu();
             RegisterActions();
 
             _hook = new MessageHook(this);
@@ -191,6 +193,126 @@ namespace AimpYandexMusic
             }
         }
 
+        /// <summary>«♥ / ✕» для играющего трека сразу на первом уровне меню (трей) — без захода в подменю.</summary>
+        private void BuildQuickLikeMenu(ParentMenuType where, string prefix)
+        {
+            try
+            {
+                var like = NewItem(prefix + "like", "♥ Мне нравится", () => ToggleLikeCurrent());
+                like.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var id = CurrentId();
+                    bool liked;
+                    lock (_likes) liked = id != null && _likes.Contains(id);
+                    like.Visible = id != null;
+                    like.Name = liked ? "♥ Убрать из «Мне нравится»" : "♥ Мне нравится";
+                });
+                var dislike = NewItem(prefix + "dislike", "✕ Не нравится — пропустить", DislikeCurrent);
+                dislike.OnShow += (s, e) => Safe("меню", () => dislike.Visible = CurrentId() != null);
+                foreach (var it in new[] { like, dislike })
+                {
+                    var r = Player.ServiceMenuManager.Add(where, it);
+                    if (r.ResultType != ActionResultType.OK) Log.Error("Пункт «" + it.Name + "» в меню " + where + " не добавлен: " + r.ResultType);
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Error("Быстрые пункты меню не добавлены", e);
+            }
+        }
+
+        /// <summary>Правый щелчок по трекам в плейлисте: лайк и дизлайк выделенных треков Яндекса.</summary>
+        private void BuildPlaylistContextMenu()
+        {
+            try
+            {
+                var like = NewItem("ctx.like", "♥ Мне нравится", () => LikeSelected());
+                like.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var ids = SelectedIds();
+                    bool allLiked;
+                    lock (_likes) allLiked = ids.Count > 0 && ids.All(_likes.Contains);
+                    like.Visible = ids.Count > 0;
+                    like.Name = allLiked ? "♥ Убрать из «Мне нравится»" : ids.Count > 1 ? "♥ Мне нравится (" + ids.Count + ")" : "♥ Мне нравится";
+                });
+                var dislike = NewItem("ctx.dislike", "✕ Не нравится", () => DislikeSelected());
+                dislike.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var n = SelectedIds().Count;
+                    dislike.Visible = n > 0;
+                    dislike.Name = n > 1 ? "✕ Не нравится (" + n + ")" : "✕ Не нравится";
+                });
+                foreach (var it in new[] { like, dislike })
+                {
+                    var r = Player.ServiceMenuManager.Add(ParentMenuType.PlayerPlaylistContextFunctions, it);
+                    if (r.ResultType != ActionResultType.OK) Log.Error("Пункт «" + it.Name + "» в меню плейлиста не добавлен: " + r.ResultType);
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Error("Меню плейлиста не построено", e);
+            }
+        }
+
+        /// <summary>Треки Яндекса, выделенные в текущем плейлисте.</summary>
+        private List<string> SelectedIds()
+        {
+            try
+            {
+                var r = Player.ServicePlaylistManager.GetActivePlaylist();
+                if (r.ResultType != ActionResultType.OK || r.Result == null) return new List<string>();
+                var files = r.Result.GetFiles(PlaylistGetFilesFlag.SelectedOnly);
+                if (files.ResultType != ActionResultType.OK || files.Result == null) return new List<string>();
+                return files.Result.Select(Track.IdFromUri).Where(x => x != null).Distinct().ToList();
+            }
+            catch
+            {
+                return new List<string>();
+            }
+        }
+
+        private void LikeSelected()
+        {
+            var ids = SelectedIds();
+            if (ids.Count == 0 || NeedLogin()) return;
+            bool allLiked;
+            lock (_likes) allLiked = ids.All(_likes.Contains);
+            if (ids.Count == 1) { _ = SetLike(ids[0], !allLiked); return; }
+            var on = !allLiked;
+            Run(on ? "Мне нравится" : "Убрать лайки", async () =>
+            {
+                foreach (var id in ids) await Task.Run(() => Api.Like(id, on));
+                lock (_likes) foreach (var id in ids) { if (on) _likes.Add(id); else _likes.Remove(id); }
+                Ui.Toast((on ? "♥ Добавлено в «Мне нравится»: " : "Убрано из «Мне нравится»: ") + ids.Count + " трек(ов)");
+                HotkeyTip();
+            });
+        }
+
+        private void DislikeSelected()
+        {
+            var ids = SelectedIds();
+            if (ids.Count == 0 || NeedLogin()) return;
+            var current = CurrentId();
+            Run("Не нравится", async () =>
+            {
+                foreach (var id in ids) await Task.Run(() => Api.Dislike(id));
+                lock (_likes) foreach (var id in ids) _likes.Remove(id);
+                Ui.Toast("✕ Больше не предложу " + (ids.Count == 1 ? TrackName(ids[0]) : ids.Count + " трек(ов)"));
+                if (current != null && ids.Contains(current))
+                    await Ui.OnUi(() => { if (CurrentId() == current) Player.ServicePlayer.GoToNext(); });
+            });
+        }
+
+        /// <summary>Один раз подсказать, что лайк можно ставить горячей клавишей.</summary>
+        private void HotkeyTip()
+        {
+            if (Settings.HotkeyTipShown) return;
+            Settings.HotkeyTipShown = true;
+            Settings.Save();
+            Ui.Toast("Совет: лайк и дизлайк можно ставить горячей клавишей, даже когда AIMP свёрнут.\n" +
+                     "Настройки AIMP → Горячие клавиши → «Яндекс Музыка».", 12000);
+        }
+
         private void RegisterActions()
         {
             void Act(string id, string name, Action run)
@@ -212,8 +334,8 @@ namespace AimpYandexMusic
                 }
             }
 
-            Act("like", "Мне нравится / убрать (текущий трек)", ToggleLikeCurrent);
-            Act("dislike", "Не нравится — пропустить", DislikeCurrent);
+            Act("like", "Мне нравится / убрать (текущий трек)", () => { Settings.HotkeyTipShown = true; ToggleLikeCurrent(); });
+            Act("dislike", "Не нравится — пропустить", () => { Settings.HotkeyTipShown = true; DislikeCurrent(); });
             Act("wave", "Запустить «Мою волну»", StartWave);
             Act("quality", "Переключить качество (FLAC → 320 → 192)", () =>
                 SetQuality(Settings.Quality == Quality.Lossless ? Quality.High : Settings.Quality == Quality.High ? Quality.Economy : Quality.Lossless));
@@ -586,6 +708,7 @@ namespace AimpYandexMusic
                     else _likes.Remove(id);
                 }
                 Ui.Toast((on ? "♥ Добавлено в «Мне нравится»:\n" : "Убрано из «Мне нравится»:\n") + TrackName(id));
+                HotkeyTip();
             }
             catch (Exception e)
             {

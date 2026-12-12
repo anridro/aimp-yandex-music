@@ -37,6 +37,7 @@ namespace AimpYandexMusic
         public string UpdateDeclined = "";
         public long FirstRun;
         public bool DonateAsked;
+        public bool HotkeyTipShown;
         public Dictionary<string, string> AiCache = new Dictionary<string, string>();
 
         public bool LoggedIn => !string.IsNullOrEmpty(Token);
@@ -77,6 +78,7 @@ namespace AimpYandexMusic
                 UpdateDeclined = J.Str(o, "updateDeclined") ?? "";
                 FirstRun = J.Long(o, "firstRun");
                 DonateAsked = J.Bool(o, false, "donateAsked");
+                HotkeyTipShown = J.Bool(o, false, "hotkeyTipShown");
                 if (J.Get(o, "aiCache") is IDictionary<string, object> c)
                     foreach (var kv in c) AiCache[kv.Key] = kv.Value?.ToString() ?? "";
             }
@@ -116,6 +118,7 @@ namespace AimpYandexMusic
                         ["updateDeclined"] = UpdateDeclined,
                         ["firstRun"] = FirstRun,
                         ["donateAsked"] = DonateAsked,
+                        ["hotkeyTipShown"] = HotkeyTipShown,
                         ["aiCache"] = new Dictionary<string, string>(AiCache)
                     };
                     var tmp = _file + ".tmp";
