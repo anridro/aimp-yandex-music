@@ -225,37 +225,98 @@ namespace AimpYandexMusic
             }
         }
 
-        /// <summary>Правый щелчок по трекам в плейлисте: лайк и дизлайк выделенных треков Яндекса.</summary>
+        /// <summary>
+        /// Правый щелчок по трекам в плейлисте → подменю «Яндекс Музыка»: лайк, дизлайк выделенных,
+        /// переход к исполнителю и альбому. Подменю видно, только если выделены треки Яндекса.
+        /// </summary>
         private void BuildPlaylistContextMenu()
         {
             try
             {
-                var like = NewItem("ctx.like", "♥ Мне нравится", () => LikeSelected());
+                var root = NewItem("ctx.root", "Яндекс Музыка", null);
+                root.OnShow += (s, e) => Safe("меню", () => root.Visible = SelectedIds().Count > 0);
+                var r = Player.ServiceMenuManager.Add(ParentMenuType.PlayerPlaylistContextFunctions, root);
+                if (r.ResultType != ActionResultType.OK) { Log.Error("Меню плейлиста не добавлено: " + r.ResultType); return; }
+
+                var like = Child(root, "ctx.like", "♥ Мне нравится", () => LikeSelected());
                 like.OnShow += (s, e) => Safe("меню", () =>
                 {
                     var ids = SelectedIds();
                     bool allLiked;
                     lock (_likes) allLiked = ids.Count > 0 && ids.All(_likes.Contains);
-                    like.Visible = ids.Count > 0;
                     like.Name = allLiked ? "♥ Убрать из «Мне нравится»" : ids.Count > 1 ? "♥ Мне нравится (" + ids.Count + ")" : "♥ Мне нравится";
                 });
-                var dislike = NewItem("ctx.dislike", "✕ Не нравится", () => DislikeSelected());
+                var dislike = Child(root, "ctx.dislike", "✕ Не нравится", () => DislikeSelected());
                 dislike.OnShow += (s, e) => Safe("меню", () =>
                 {
                     var n = SelectedIds().Count;
-                    dislike.Visible = n > 0;
                     dislike.Name = n > 1 ? "✕ Не нравится (" + n + ")" : "✕ Не нравится";
                 });
-                foreach (var it in new[] { like, dislike })
+                Child(root, "ctx.sep", "-", null);
+                var artist = Child(root, "ctx.artist", "Перейти к исполнителю", () => GoToArtist());
+                artist.OnShow += (s, e) => Safe("меню", () =>
                 {
-                    var r = Player.ServiceMenuManager.Add(ParentMenuType.PlayerPlaylistContextFunctions, it);
-                    if (r.ResultType != ActionResultType.OK) Log.Error("Пункт «" + it.Name + "» в меню плейлиста не добавлен: " + r.ResultType);
-                }
+                    var t = TrackCache.Get(SelectedIds().FirstOrDefault());
+                    var name = t?.FirstArtist ?? t?.Artist;
+                    artist.Name = string.IsNullOrEmpty(name) ? "Перейти к исполнителю" : "Перейти к исполнителю: " + Short(name);
+                });
+                var album = Child(root, "ctx.album", "Перейти к альбому", () => GoToAlbum());
+                album.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var t = TrackCache.Get(SelectedIds().FirstOrDefault());
+                    album.Name = string.IsNullOrEmpty(t?.Album) ? "Перейти к альбому" : "Перейти к альбому: " + Short(t.Album);
+                });
             }
             catch (Exception e)
             {
                 Log.Error("Меню плейлиста не построено", e);
             }
+        }
+
+        private static string Short(string s) => s.Length > 40 ? s.Substring(0, 39) + "…" : s;
+
+        /// <summary>Свежие сведения о треке (в кэше может не быть id исполнителя и альбома).</summary>
+        private async Task<Track> FreshTrack(string id)
+        {
+            var t = TrackCache.Get(id);
+            if (t != null && !string.IsNullOrEmpty(t.ArtistId) && !string.IsNullOrEmpty(t.AlbumId)) return t;
+            var list = await Task.Run(() => Api.Tracks(new List<string> { id }));
+            var f = list.FirstOrDefault() ?? throw new YandexException("Яндекс не нашёл трек " + id);
+            TrackCache.Put(list);
+            return f;
+        }
+
+        /// <summary>Открыть плейлист «Яндекс: исполнитель» (популярное) — не прерывая то, что играет.</summary>
+        private void GoToArtist()
+        {
+            var id = SelectedIds().FirstOrDefault();
+            if (id == null || NeedLogin()) return;
+            Run("Исполнитель", async () =>
+            {
+                var t = await FreshTrack(id);
+                if (string.IsNullOrEmpty(t.ArtistId)) { Ui.Toast("У трека не указан исполнитель"); return; }
+                var name = t.FirstArtist ?? t.Artist ?? "исполнитель";
+                Ui.Toast("Открываю: " + name + "…");
+                var tracks = await Task.Run(() => Api.ArtistTracks(t.ArtistId));
+                await PlayTracksAsync("Яндекс: " + name, tracks, 0, filterAi: true, play: false);
+            });
+        }
+
+        /// <summary>Открыть плейлист «Яндекс: альбом — исполнитель» — не прерывая то, что играет.</summary>
+        private void GoToAlbum()
+        {
+            var id = SelectedIds().FirstOrDefault();
+            if (id == null || NeedLogin()) return;
+            Run("Альбом", async () =>
+            {
+                var t = await FreshTrack(id);
+                if (string.IsNullOrEmpty(t.AlbumId)) { Ui.Toast("У трека не указан альбом"); return; }
+                Ui.Toast("Открываю альбом «" + (t.Album ?? "") + "»…");
+                var album = await Task.Run(() => Api.Album(t.AlbumId));
+                var artist = t.FirstArtist ?? t.Artist;
+                var name = "Яндекс: " + album.title + (string.IsNullOrEmpty(artist) ? "" : " — " + artist);
+                await PlayTracksAsync(name, album.tracks, 0, filterAi: true, play: false);
+            });
         }
 
         /// <summary>Треки Яндекса, выделенные в текущем плейлисте.</summary>
@@ -484,7 +545,7 @@ namespace AimpYandexMusic
         internal void PlayTracks(string name, List<Track> tracks, int start, bool filterAi) =>
             Run(name, () => PlayTracksAsync(name, tracks, start, filterAi));
 
-        private async Task PlayTracksAsync(string name, List<Track> tracks, int start, bool filterAi)
+        private async Task PlayTracksAsync(string name, List<Track> tracks, int start, bool filterAi, bool play = true)
         {
             var startTrack = start >= 0 && start < tracks.Count ? tracks[start] : null;
             var list = tracks.Where(t => t.Available).ToList();
@@ -501,6 +562,7 @@ namespace AimpYandexMusic
             {
                 var pl = GetOrCreatePlaylist(name);
                 AddToPlaylist(pl, list);
+                if (!play) return;
                 var item = pl.GetItem(idx);
                 var played = item.ResultType == ActionResultType.OK && item.Result != null
                     ? Player.ServicePlayer.Play(item.Result)

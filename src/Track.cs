@@ -14,6 +14,8 @@ namespace AimpYandexMusic
         public string AlbumId;
         public string Title;
         public string Artist;
+        public string ArtistId;     // первый исполнитель
+        public string FirstArtist;
         public string Album;
         public string Year;
         public string Genre;
@@ -42,7 +44,10 @@ namespace AimpYandexMusic
             var title = J.Str(o, "title") ?? "";
             var version = J.Str(o, "version");
             t.Title = string.IsNullOrEmpty(version) ? title : title + " (" + version + ")";
-            t.Artist = string.Join(", ", J.Arr(o, "artists").Select(a => J.Str(a, "name")).Where(n => !string.IsNullOrEmpty(n)));
+            var artists = J.Arr(o, "artists");
+            t.Artist = string.Join(", ", artists.Select(a => J.Str(a, "name")).Where(n => !string.IsNullOrEmpty(n)));
+            t.ArtistId = J.Str(artists.FirstOrDefault(), "id");
+            t.FirstArtist = J.Str(artists.FirstOrDefault(), "name");
             var album = J.Arr(o, "albums").FirstOrDefault();
             if (album != null)
             {

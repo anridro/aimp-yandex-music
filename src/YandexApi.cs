@@ -246,6 +246,22 @@ namespace AimpYandexMusic
             return Track.ListFrom(J.Arr(r, "tracks", "results"));
         }
 
+        /// <summary>Популярные треки исполнителя (до 100).</summary>
+        public async Task<List<Track>> ArtistTracks(string artistId)
+        {
+            var r = await Get("artists/" + artistId + "/tracks?page=0&page-size=100").ConfigureAwait(false);
+            return Track.ListFrom(J.Arr(r, "tracks"));
+        }
+
+        /// <summary>Альбом со всеми треками (по дискам).</summary>
+        public async Task<(string title, List<Track> tracks)> Album(string albumId)
+        {
+            var r = await Get("albums/" + albumId + "/with-tracks").ConfigureAwait(false);
+            var items = new List<object>();
+            foreach (var volume in J.Arr(r, "volumes")) items.AddRange(J.Arr(volume));
+            return (J.Str(r, "title") ?? "Альбом", Track.ListFrom(items));
+        }
+
         public async Task<(string title, List<Track> tracks)> Chart()
         {
             var r = await Get("landing3/chart").ConfigureAwait(false);

@@ -35,6 +35,8 @@ namespace AimpYandexMusic
                         AlbumId = J.Str(o, "b"),
                         Title = J.Str(o, "t"),
                         Artist = J.Str(o, "a"),
+                        ArtistId = J.Str(o, "ai"),
+                        FirstArtist = J.Str(o, "an"),
                         Album = J.Str(o, "l"),
                         Year = J.Str(o, "y"),
                         Genre = J.Str(o, "g"),
@@ -83,7 +85,7 @@ namespace AimpYandexMusic
                     if (skip-- > 0) continue;
                     list.Add(new Dictionary<string, object>
                     {
-                        ["i"] = t.Id, ["b"] = t.AlbumId, ["t"] = t.Title, ["a"] = t.Artist, ["l"] = t.Album,
+                        ["i"] = t.Id, ["b"] = t.AlbumId, ["t"] = t.Title, ["a"] = t.Artist, ["ai"] = t.ArtistId, ["an"] = t.FirstArtist, ["l"] = t.Album,
                         ["y"] = t.Year, ["g"] = t.Genre, ["d"] = (long)(t.DurationSec * 1000), ["c"] = t.CoverUri
                     });
                 }
