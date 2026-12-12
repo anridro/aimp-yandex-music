@@ -12,6 +12,7 @@ namespace AimpYandexMusic
     internal static class Donate
     {
         public const string Boosty = "https://boosty.to/anridro";
+        public const string QwidampUrl = "https://github.com/anridro/qwidamp";
         public const string Why = "Плагин бесплатный, без рекламы и с открытым кодом. Ваша поддержка помогает развивать его и Qwidamp — " +
                                   "это время на новые функции и исправления.";
 
@@ -57,7 +58,15 @@ namespace AimpYandexMusic
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             var p = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(14), WrapContents = false, AutoScroll = true };
-            p.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), Text = Donate.Why });
+            // «Qwidamp» в тексте — ссылка на проект
+            var why = new LinkLabel { AutoSize = true, MaximumSize = new Size(520, 0), Text = Donate.Why };
+            var at = Donate.Why.IndexOf("Qwidamp", StringComparison.Ordinal);
+            if (at >= 0) why.LinkArea = new LinkArea(at, "Qwidamp".Length);
+            else why.LinkArea = new LinkArea(0, 0);
+            why.LinkClicked += (s, e) => Ui.OpenUrl(Donate.QwidampUrl);
+            p.Controls.Add(why);
+            p.Controls.Add(new Label { AutoSize = true, MaximumSize = new Size(520, 0), ForeColor = SystemColors.GrayText,
+                Text = "Qwidamp — плеер Яндекс Музыки в интерфейсе Winamp для Android, Windows и браузеров." });
             var boosty = Btn("♥ Поддержать на Boosty", (s, e) => Ui.OpenUrl(Donate.Boosty));
             boosty.Font = Ui.Font(10f, FontStyle.Bold);
             boosty.Margin = new Padding(4, 12, 4, 12);

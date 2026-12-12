@@ -457,6 +457,7 @@ namespace AimpYandexMusic
             Settings.DonateAsked = true;
             Settings.Save();
             var ans = MessageBox.Show("Вы пользуетесь Яндекс Музыкой в AIMP уже месяц — спасибо!\n\n" + Donate.Why +
+                                      "\n(Qwidamp: " + Donate.QwidampUrl + ")" +
                                       "\n\nПоддержать автора? Это окно больше не появится.",
                 "Нравится плагин?", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (ans == DialogResult.Yes) ShowDonate();
