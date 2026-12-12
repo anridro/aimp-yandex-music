@@ -65,7 +65,6 @@ namespace AimpYandexMusic
 
             BuildMenu(ParentMenuType.CommonUtilities, "main.");
             BuildMenu(ParentMenuType.PlayerTray, "tray.");
-            BuildQuickLikeMenu(ParentMenuType.PlayerTray, "trayquick.");
             BuildPlaylistContextMenu();
             RegisterActions();
 
@@ -158,6 +157,37 @@ namespace AimpYandexMusic
                 var r = Player.ServiceMenuManager.Add(where, root);
                 if (r.ResultType != ActionResultType.OK) { Log.Error("Меню " + where + " не добавлено: " + r.ResultType); return; }
 
+                // играющий трек — наверху, как в меню трека в плейлисте
+                var like = Child(root, prefix + "like", "♥ Мне нравится", ToggleLikeCurrent);
+                like.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var id = CurrentId();
+                    bool liked;
+                    lock (_likes) liked = id != null && _likes.Contains(id);
+                    like.Visible = id != null;
+                    like.Name = liked ? "♥ Убрать из «Мне нравится»" : "♥ Мне нравится";
+                });
+                var dislike = Child(root, prefix + "dislike", "✕ Не нравится — пропустить", DislikeCurrent);
+                dislike.OnShow += (s, e) => Safe("меню", () => dislike.Visible = CurrentId() != null);
+                var artist = Child(root, prefix + "artist", "Перейти к исполнителю", () => GoToArtist(CurrentId()));
+                artist.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var id = CurrentId();
+                    var t = TrackCache.Get(id);
+                    var name = t?.FirstArtist ?? t?.Artist;
+                    artist.Visible = id != null;
+                    artist.Name = string.IsNullOrEmpty(name) ? "Перейти к исполнителю" : "Перейти к исполнителю: " + Short(name);
+                });
+                var album = Child(root, prefix + "album", "Перейти к альбому", () => GoToAlbum(CurrentId()));
+                album.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var id = CurrentId();
+                    var t = TrackCache.Get(id);
+                    album.Visible = id != null;
+                    album.Name = string.IsNullOrEmpty(t?.Album) ? "Перейти к альбому" : "Перейти к альбому: " + Short(t.Album);
+                });
+                var sepTrack = Child(root, prefix + "sep0", "-", null);
+                sepTrack.OnShow += (s, e) => Safe("меню", () => sepTrack.Visible = CurrentId() != null);
                 Child(root, prefix + "wave", "Моя волна", StartWave);
                 Child(root, prefix + "likes", "Мне нравится", OpenLikes);
                 Child(root, prefix + "playlists", "Мои плейлисты…", ShowPlaylists);
@@ -172,18 +202,6 @@ namespace AimpYandexMusic
                     qi.OnShow += (s, e) => Safe("меню", () => qi.Checked = Settings.Quality == qq);
                 }
                 quality.OnShow += (s, e) => Safe("меню", () => quality.Name = "Качество: " + Settings.QualityName(Settings.Quality));
-                Child(root, prefix + "sep1", "-", null);
-                var like = Child(root, prefix + "like", "♥ Мне нравится (текущий трек)", ToggleLikeCurrent);
-                like.OnShow += (s, e) => Safe("меню", () =>
-                {
-                    var id = CurrentId();
-                    bool liked;
-                    lock (_likes) liked = id != null && _likes.Contains(id);
-                    like.Enabled = id != null;
-                    like.Name = liked ? "♥ Убрать из «Мне нравится»" : "♥ Мне нравится (текущий трек)";
-                });
-                var dislike = Child(root, prefix + "dislike", "✕ Не нравится — пропустить", DislikeCurrent);
-                dislike.OnShow += (s, e) => Safe("меню", () => dislike.Enabled = CurrentId() != null);
                 Child(root, prefix + "sep2", "-", null);
                 Child(root, prefix + "settings", "Настройки…", ShowSettings);
                 var login = Child(root, prefix + "login", "Войти…", () => { if (Settings.LoggedIn) Logout(); else ShowLogin(); });
@@ -194,34 +212,6 @@ namespace AimpYandexMusic
             catch (Exception e)
             {
                 Log.Error("Меню не построено", e);
-            }
-        }
-
-        /// <summary>«♥ / ✕» для играющего трека сразу на первом уровне меню (трей) — без захода в подменю.</summary>
-        private void BuildQuickLikeMenu(ParentMenuType where, string prefix)
-        {
-            try
-            {
-                var like = NewItem(prefix + "like", "♥ Мне нравится", () => ToggleLikeCurrent());
-                like.OnShow += (s, e) => Safe("меню", () =>
-                {
-                    var id = CurrentId();
-                    bool liked;
-                    lock (_likes) liked = id != null && _likes.Contains(id);
-                    like.Visible = id != null;
-                    like.Name = liked ? "♥ Убрать из «Мне нравится»" : "♥ Мне нравится";
-                });
-                var dislike = NewItem(prefix + "dislike", "✕ Не нравится — пропустить", DislikeCurrent);
-                dislike.OnShow += (s, e) => Safe("меню", () => dislike.Visible = CurrentId() != null);
-                foreach (var it in new[] { like, dislike })
-                {
-                    var r = Player.ServiceMenuManager.Add(where, it);
-                    if (r.ResultType != ActionResultType.OK) Log.Error("Пункт «" + it.Name + "» в меню " + where + " не добавлен: " + r.ResultType);
-                }
-            }
-            catch (Exception e)
-            {
-                Log.Error("Быстрые пункты меню не добавлены", e);
             }
         }
 
@@ -253,14 +243,14 @@ namespace AimpYandexMusic
                     dislike.Name = n > 1 ? "✕ Не нравится (" + n + ")" : "✕ Не нравится";
                 });
                 Child(root, "ctx.sep", "-", null);
-                var artist = Child(root, "ctx.artist", "Перейти к исполнителю", () => GoToArtist());
+                var artist = Child(root, "ctx.artist", "Перейти к исполнителю", () => GoToArtist(SelectedIds().FirstOrDefault()));
                 artist.OnShow += (s, e) => Safe("меню", () =>
                 {
                     var t = TrackCache.Get(SelectedIds().FirstOrDefault());
                     var name = t?.FirstArtist ?? t?.Artist;
                     artist.Name = string.IsNullOrEmpty(name) ? "Перейти к исполнителю" : "Перейти к исполнителю: " + Short(name);
                 });
-                var album = Child(root, "ctx.album", "Перейти к альбому", () => GoToAlbum());
+                var album = Child(root, "ctx.album", "Перейти к альбому", () => GoToAlbum(SelectedIds().FirstOrDefault()));
                 album.OnShow += (s, e) => Safe("меню", () =>
                 {
                     var t = TrackCache.Get(SelectedIds().FirstOrDefault());
@@ -287,10 +277,10 @@ namespace AimpYandexMusic
         }
 
         /// <summary>Открыть плейлист «Яндекс: исполнитель» (популярное) — не прерывая то, что играет.</summary>
-        private void GoToArtist()
+        private void GoToArtist(string id)
         {
-            var id = SelectedIds().FirstOrDefault();
-            if (id == null || NeedLogin()) return;
+            if (id == null) { Ui.Toast("Сейчас играет не трек из Яндекс Музыки"); return; }
+            if (NeedLogin()) return;
             Run("Исполнитель", async () =>
             {
                 var t = await FreshTrack(id);
@@ -303,10 +293,10 @@ namespace AimpYandexMusic
         }
 
         /// <summary>Открыть плейлист «Яндекс: альбом — исполнитель» — не прерывая то, что играет.</summary>
-        private void GoToAlbum()
+        private void GoToAlbum(string id)
         {
-            var id = SelectedIds().FirstOrDefault();
-            if (id == null || NeedLogin()) return;
+            if (id == null) { Ui.Toast("Сейчас играет не трек из Яндекс Музыки"); return; }
+            if (NeedLogin()) return;
             Run("Альбом", async () =>
             {
                 var t = await FreshTrack(id);
