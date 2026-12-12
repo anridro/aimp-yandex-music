@@ -65,6 +65,7 @@ namespace AimpYandexMusic
 
             BuildMenu(ParentMenuType.CommonUtilities, "main.");
             BuildMenu(ParentMenuType.PlayerTray, "tray.");
+            BuildQuickLikeMenu(ParentMenuType.PlayerTray, "trayquick.");
             BuildPlaylistContextMenu();
             RegisterActions();
 
@@ -212,6 +213,34 @@ namespace AimpYandexMusic
             catch (Exception e)
             {
                 Log.Error("Меню не построено", e);
+            }
+        }
+
+        /// <summary>«♥ / ✕» для играющего трека сразу на первом уровне меню (трей) — без захода в подменю.</summary>
+        private void BuildQuickLikeMenu(ParentMenuType where, string prefix)
+        {
+            try
+            {
+                var like = NewItem(prefix + "like", "♥ Мне нравится", () => ToggleLikeCurrent());
+                like.OnShow += (s, e) => Safe("меню", () =>
+                {
+                    var id = CurrentId();
+                    bool liked;
+                    lock (_likes) liked = id != null && _likes.Contains(id);
+                    like.Visible = id != null;
+                    like.Name = liked ? "♥ Убрать из «Мне нравится»" : "♥ Мне нравится";
+                });
+                var dislike = NewItem(prefix + "dislike", "✕ Не нравится — пропустить", DislikeCurrent);
+                dislike.OnShow += (s, e) => Safe("меню", () => dislike.Visible = CurrentId() != null);
+                foreach (var it in new[] { like, dislike })
+                {
+                    var r = Player.ServiceMenuManager.Add(where, it);
+                    if (r.ResultType != ActionResultType.OK) Log.Error("Пункт «" + it.Name + "» в меню " + where + " не добавлен: " + r.ResultType);
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Error("Быстрые пункты меню не добавлены", e);
             }
         }
 
