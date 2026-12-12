@@ -35,6 +35,8 @@ namespace AimpYandexMusic
         public bool BetaUpdates = true;
         public long UpdateChecked;
         public string UpdateDeclined = "";
+        public long FirstRun;
+        public bool DonateAsked;
         public Dictionary<string, string> AiCache = new Dictionary<string, string>();
 
         public bool LoggedIn => !string.IsNullOrEmpty(Token);
@@ -46,9 +48,10 @@ namespace AimpYandexMusic
         {
             _file = Path.Combine(profileDir, "YandexMusic.json");
             Load();
-            if (string.IsNullOrEmpty(DeviceId))
+            if (string.IsNullOrEmpty(DeviceId) || FirstRun == 0)
             {
-                DeviceId = Guid.NewGuid().ToString("N").Substring(0, 16);
+                if (string.IsNullOrEmpty(DeviceId)) DeviceId = Guid.NewGuid().ToString("N").Substring(0, 16);
+                if (FirstRun == 0) FirstRun = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 Save();
             }
         }
@@ -72,6 +75,8 @@ namespace AimpYandexMusic
                 BetaUpdates = J.Bool(o, true, "betaUpdates");
                 UpdateChecked = J.Long(o, "updateChecked");
                 UpdateDeclined = J.Str(o, "updateDeclined") ?? "";
+                FirstRun = J.Long(o, "firstRun");
+                DonateAsked = J.Bool(o, false, "donateAsked");
                 if (J.Get(o, "aiCache") is IDictionary<string, object> c)
                     foreach (var kv in c) AiCache[kv.Key] = kv.Value?.ToString() ?? "";
             }
@@ -109,6 +114,8 @@ namespace AimpYandexMusic
                         ["betaUpdates"] = BetaUpdates,
                         ["updateChecked"] = UpdateChecked,
                         ["updateDeclined"] = UpdateDeclined,
+                        ["firstRun"] = FirstRun,
+                        ["donateAsked"] = DonateAsked,
                         ["aiCache"] = new Dictionary<string, string>(AiCache)
                     };
                     var tmp = _file + ".tmp";

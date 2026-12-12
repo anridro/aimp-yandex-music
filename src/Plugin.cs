@@ -43,6 +43,7 @@ namespace AimpYandexMusic
         private SearchForm _searchForm;
         private PlaylistsForm _playlistsForm;
         private SettingsForm _settingsForm;
+        private DonateForm _donateForm;
 
         public override void Initialize()
         {
@@ -76,6 +77,7 @@ namespace AimpYandexMusic
                 _updateTimer.Stop();
                 var hours = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - Settings.UpdateChecked) / 3600.0;
                 if (Settings.AutoUpdate && hours > 6) await CheckUpdates(manual: false);
+                Safe("напоминание", DonateReminder);
             };
             _updateTimer.Start();
 
@@ -91,7 +93,7 @@ namespace AimpYandexMusic
                 TrackCache.Save();
                 Settings?.Save();
                 if (_hook != null) Player.ServiceMessageDispatcher.Unhook(_hook);
-                foreach (var f in new Form[] { _loginForm, _searchForm, _playlistsForm, _settingsForm })
+                foreach (var f in new Form[] { _loginForm, _searchForm, _playlistsForm, _settingsForm, _donateForm })
                     if (f != null && !f.IsDisposed) f.Close();
                 Ui.Shutdown();
                 Log.Info("Остановка");
@@ -180,6 +182,8 @@ namespace AimpYandexMusic
                 Child(root, prefix + "settings", "Настройки…", ShowSettings);
                 var login = Child(root, prefix + "login", "Войти…", () => { if (Settings.LoggedIn) Logout(); else ShowLogin(); });
                 login.OnShow += (s, e) => Safe("меню", () => login.Name = Settings.LoggedIn ? "Выйти (" + Settings.Login + ")" : "Войти…");
+                Child(root, prefix + "sep3", "-", null);
+                Child(root, prefix + "donate", "♥ Поддержать автора…", ShowDonate);
             }
             catch (Exception e)
             {
@@ -256,6 +260,20 @@ namespace AimpYandexMusic
         private void ShowSearch() { if (!NeedLogin()) ShowSingle(ref _searchForm, () => new SearchForm()); }
         private void ShowPlaylists() { if (!NeedLogin()) ShowSingle(ref _playlistsForm, () => new PlaylistsForm()); }
         private void ShowSettings() => ShowSingle(ref _settingsForm, () => new SettingsForm());
+        internal void ShowDonate() => ShowSingle(ref _donateForm, () => new DonateForm());
+
+        /// <summary>Один раз, через месяц после первого запуска — как в Qwidamp.</summary>
+        private void DonateReminder()
+        {
+            if (Settings.DonateAsked) return;
+            if (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - Settings.FirstRun < 30L * 24 * 3600) return;
+            Settings.DonateAsked = true;
+            Settings.Save();
+            var ans = MessageBox.Show("Вы пользуетесь Яндекс Музыкой в AIMP уже месяц — спасибо!\n\n" + Donate.Why +
+                                      "\n\nПоддержать автора? Это окно больше не появится.",
+                "Нравится плагин?", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (ans == DialogResult.Yes) ShowDonate();
+        }
 
         // ================================================================ вход
 
@@ -707,7 +725,8 @@ namespace AimpYandexMusic
                 if (!manual && Settings.UpdateDeclined == u.Version) return "";
                 var notes = u.Notes.Length > 700 ? u.Notes.Substring(0, 700) + "…" : u.Notes;
                 var ans = MessageBox.Show("Доступна версия " + u.Version + " (у вас " + BuildInfo.Version + ").\n\n" + notes +
-                                          "\n\nУстановить сейчас? После установки перезапустите AIMP.",
+                                          "\n\nУстановить сейчас? После установки перезапустите AIMP." +
+                                          "\n\n♥ Плагин бесплатный — поддержать автора: " + Donate.Boosty,
                     "Яндекс Музыка — обновление", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (ans != DialogResult.Yes)
                 {

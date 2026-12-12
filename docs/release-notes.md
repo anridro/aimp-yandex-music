@@ -4,3 +4,5 @@
 Установка: закройте AIMP, распакуйте папку `YandexMusic` в `AIMP\Plugins`, запустите AIMP. Меню: **Утилиты → Яндекс Музыка**.
 
 Что нового — в [CHANGELOG.md](https://github.com/anridro/aimp-yandex-music/blob/main/CHANGELOG.md).
+
+♥ Плагин бесплатный — [поддержать автора на Boosty](https://boosty.to/anridro) или переводом USDT ([реквизиты](https://github.com/anridro/aimp-yandex-music#поддержать-проект)).

@@ -325,6 +325,7 @@ namespace AimpYandexMusic
             p.Controls.Add(row);
 
             p.Controls.Add(Head("Помощь"));
+            p.Controls.Add(Btn("♥ Поддержать автора", (o, e) => Plugin.Instance.ShowDonate()));
             p.Controls.Add(Btn("Самодиагностика и отчёт об ошибке", async (o, e) =>
             {
                 Apply();
