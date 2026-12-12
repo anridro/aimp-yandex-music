@@ -34,6 +34,9 @@ namespace AimpYandexMusic
         private MessageHook _hook;
         private Timer _saveTimer;
         private Timer _updateTimer;
+        private const int UpdateEvery = 6 * 3600 * 1000;
+        private string _updateNotified; // о какой версии уже сообщили в этом запуске AIMP
+        private bool _updateBusy;
         private string _waveBatch;
         private bool _waveLoading;
         private string _currentId;
@@ -73,13 +76,14 @@ namespace AimpYandexMusic
             _saveTimer.Tick += (s, e) => TrackCache.Save();
             _saveTimer.Start();
 
-            _updateTimer = new Timer { Interval = 20000 };
+            // проверка обновлений: через 30 с после запуска AIMP, затем каждые 6 часов
+            _updateTimer = new Timer { Interval = 30000 };
             _updateTimer.Tick += async (s, e) =>
             {
-                _updateTimer.Stop();
-                var hours = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - Settings.UpdateChecked) / 3600.0;
-                if (Settings.AutoUpdate && hours > 6) await CheckUpdates(manual: false);
-                Safe("напоминание", DonateReminder);
+                var first = _updateTimer.Interval != UpdateEvery;
+                _updateTimer.Interval = UpdateEvery;
+                if (Settings.AutoUpdate) await AutoCheckUpdates();
+                if (first) Safe("напоминание", DonateReminder);
             };
             _updateTimer.Start();
 
@@ -837,6 +841,30 @@ namespace AimpYandexMusic
 
         // ================================================================ обновления и диагностика
 
+        /// <summary>
+        /// Фоновая проверка: о новой версии — сообщение в углу экрана (не мешает),
+        /// по щелчку — окно установки. Об одной версии напоминаем раз за запуск AIMP.
+        /// </summary>
+        private async Task AutoCheckUpdates()
+        {
+            try
+            {
+                var u = await Task.Run(() => Updater.Check(Settings.BetaUpdates));
+                Settings.UpdateChecked = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                Settings.Save();
+                if (!u.Newer || _updateNotified == u.Version) return;
+                _updateNotified = u.Version;
+                Log.Info("Доступно обновление " + u.Version);
+                Ui.Toast((u.Version.Contains("-") ? "Доступна бета-версия " : "Доступна новая версия ") + u.Version +
+                         " (у вас " + BuildInfo.Version + ").\nНажмите здесь, чтобы обновить.", 20000,
+                    () => Run("Обновление", () => OfferUpdate(u)));
+            }
+            catch (Exception e)
+            {
+                Log.Info("Фоновая проверка обновлений: " + e.Message);
+            }
+        }
+
         internal async Task<string> CheckUpdates(bool manual)
         {
             try
@@ -845,27 +873,44 @@ namespace AimpYandexMusic
                 Settings.UpdateChecked = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 Settings.Save();
                 if (!u.Newer) return "У вас последняя версия (" + BuildInfo.Version + ")";
-                if (!manual && Settings.UpdateDeclined == u.Version) return "";
-                var notes = u.Notes.Length > 700 ? u.Notes.Substring(0, 700) + "…" : u.Notes;
-                var ans = MessageBox.Show("Доступна версия " + u.Version + " (у вас " + BuildInfo.Version + ").\n\n" + notes +
-                                          "\n\nУстановить сейчас? После установки перезапустите AIMP." +
-                                          "\n\n♥ Плагин бесплатный — поддержать автора: " + Donate.Boosty,
-                    "Яндекс Музыка — обновление", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                if (ans != DialogResult.Yes)
-                {
-                    Settings.UpdateDeclined = u.Version;
-                    Settings.Save();
-                    return "Обновление " + u.Version + " отложено";
-                }
-                await Task.Run(() => Updater.Install(u));
-                MessageBox.Show("Версия " + u.Version + " установлена. Перезапустите AIMP, чтобы она заработала.", "Яндекс Музыка");
-                return "Установлена " + u.Version + " — перезапустите AIMP";
+                return await OfferUpdate(u);
             }
             catch (Exception e)
             {
                 Log.Error("Проверка обновлений", e);
                 if (manual) MessageBox.Show("Не удалось обновиться: " + e.Message, "Яндекс Музыка");
                 return "Не удалось: " + e.Message;
+            }
+        }
+
+        /// <summary>Окно «Доступна версия…» с описанием и установкой.</summary>
+        private async Task<string> OfferUpdate(UpdateInfo u)
+        {
+            if (_updateBusy) return "Обновление уже идёт";
+            _updateBusy = true;
+            try
+            {
+                var notes = u.Notes.Length > 700 ? u.Notes.Substring(0, 700) + "…" : u.Notes;
+                var ans = MessageBox.Show("Доступна версия " + u.Version + " (у вас " + BuildInfo.Version + ").\n\n" + notes +
+                                          "\n\nУстановить сейчас? После установки перезапустите AIMP." +
+                                          "\n\n♥ Плагин бесплатный — поддержать автора: " + Donate.Boosty,
+                    "Яндекс Музыка — обновление", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (ans != DialogResult.Yes) return "Обновление " + u.Version + " отложено — напомню при следующем запуске AIMP";
+                Ui.Toast("Скачиваю версию " + u.Version + "…");
+                try { await Task.Run(() => Updater.Install(u)); }
+                catch (Exception e)
+                {
+                    Log.Error("Установка обновления " + u.Version, e);
+                    MessageBox.Show("Не удалось установить " + u.Version + ": " + e.Message + "\n\nМожно скачать вручную: " + u.PageUrl, "Яндекс Музыка");
+                    return "Не удалось: " + e.Message;
+                }
+                _updateNotified = u.Version;
+                MessageBox.Show("Версия " + u.Version + " установлена. Перезапустите AIMP, чтобы она заработала.", "Яндекс Музыка");
+                return "Установлена " + u.Version + " — перезапустите AIMP";
+            }
+            finally
+            {
+                _updateBusy = false;
             }
         }
 

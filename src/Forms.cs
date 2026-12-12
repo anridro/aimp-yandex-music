@@ -318,7 +318,7 @@ namespace AimpYandexMusic
             });
 
             p.Controls.Add(Head("Обновления"));
-            _auto = new CheckBox { AutoSize = true, Text = "Проверять обновления при запуске AIMP", Checked = s.AutoUpdate };
+            _auto = new CheckBox { AutoSize = true, Text = "Проверять обновления (при запуске AIMP и каждые 6 часов)", Checked = s.AutoUpdate };
             _beta = new CheckBox { AutoSize = true, Text = "Получать бета-версии", Checked = s.BetaUpdates };
             p.Controls.Add(_auto);
             p.Controls.Add(_beta);

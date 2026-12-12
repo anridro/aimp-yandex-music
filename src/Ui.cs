@@ -77,7 +77,7 @@ namespace AimpYandexMusic
 
         public static Task OnUi(Action a) => OnUi(() => { a(); return true; });
 
-        public static void Toast(string text, int ms = 2500) => Post(() => ToastForm.Show(text, ms));
+        public static void Toast(string text, int ms = 2500, Action onClick = null) => Post(() => ToastForm.Show(text, ms, onClick));
 
         public static void Error(string title, string text) =>
             Post(() => MessageBox.Show(text, title, MessageBoxButtons.OK, MessageBoxIcon.Warning));
@@ -96,7 +96,7 @@ namespace AimpYandexMusic
     {
         private static ToastForm _current;
 
-        private ToastForm(string text, int ms)
+        private ToastForm(string text, int ms, Action onClick)
         {
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -117,7 +117,16 @@ namespace AimpYandexMusic
             Controls.Add(label);
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            label.Click += (s, e) => Close();
+            if (onClick != null) label.Cursor = Cursors.Hand;
+            label.Click += (s, e) =>
+            {
+                Close();
+                if (onClick != null)
+                {
+                    try { onClick(); }
+                    catch (Exception ex) { Log.Error("Щелчок по сообщению", ex); }
+                }
+            };
             var timer = new Timer { Interval = ms };
             timer.Tick += (s, e) => { timer.Stop(); timer.Dispose(); Close(); };
             Shown += (s, e) =>
@@ -130,10 +139,10 @@ namespace AimpYandexMusic
 
         protected override bool ShowWithoutActivation => true;
 
-        public static void Show(string text, int ms)
+        public static void Show(string text, int ms, Action onClick = null)
         {
             try { _current?.Close(); } catch { }
-            _current = new ToastForm(text, ms);
+            _current = new ToastForm(text, ms, onClick);
             _current.Show();
         }
     }
