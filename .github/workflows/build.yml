@@ -26,12 +26,18 @@ jobs:
           ref: ${{ env.AIMP_DOTNET_REF }}
           path: aimp_dotnet
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - uses: microsoft/setup-msbuild@v2
 
       - name: Сборка AIMP .NET SDK (шим x86/x64, AIMP.Host, AIMP.SDK)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # MSBuild из VS 2022 не работает с .NET SDK 11, а global.json SDK разрешает «latestMajor» — закрепляем .NET 8
+          Copy-Item global.json aimp_dotnet/global.json -Force
           $root = "aimp_dotnet/src"
           msbuild "$root/SDK/AIMP.SDK/AIMP.SDK.csproj" /restore /p:Configuration=Release /nologo /v:m
           if ($LASTEXITCODE) { throw "AIMP.SDK не собрался" }
