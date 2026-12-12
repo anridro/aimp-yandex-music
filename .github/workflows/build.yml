@@ -39,6 +39,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           # MSBuild из VS 2022 не работает с .NET SDK 11, а global.json SDK разрешает «latestMajor» — закрепляем .NET 8
           Copy-Item global.json aimp_dotnet/global.json -Force
+          # Файлы из скачанного архива Windows помечает «из интернета», и Assembly.LoadFrom их не грузит
+          # (NotSupportedException, loadFromRemoteSources). UnsafeLoadFrom грузит без этой проверки.
+          foreach ($f in 'aimp_dotnet/src/SDK/AIMP.Host/Bootstrap.cs', 'aimp_dotnet/src/SDK/AIMP.SDK/Loader/PluginHost.cs') {
+            $t = Get-Content $f -Raw
+            if ($t -notmatch 'Assembly\.LoadFrom\(') { throw "в $f нет Assembly.LoadFrom — проверьте правку" }
+            $t.Replace('Assembly.LoadFrom(', 'Assembly.UnsafeLoadFrom(') | Set-Content $f -NoNewline -Encoding utf8
+          }
           $root = "aimp_dotnet/src"
           msbuild "$root/SDK/AIMP.SDK/AIMP.SDK.csproj" /restore /p:Configuration=Release /nologo /v:m
           if ($LASTEXITCODE) { throw "AIMP.SDK не собрался" }
