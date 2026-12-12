@@ -158,18 +158,7 @@ namespace AimpYandexMusic
                 var r = Player.ServiceMenuManager.Add(where, root);
                 if (r.ResultType != ActionResultType.OK) { Log.Error("Меню " + where + " не добавлено: " + r.ResultType); return; }
 
-                // играющий трек — наверху, как в меню трека в плейлисте
-                var like = Child(root, prefix + "like", "♥ Мне нравится", ToggleLikeCurrent);
-                like.OnShow += (s, e) => Safe("меню", () =>
-                {
-                    var id = CurrentId();
-                    bool liked;
-                    lock (_likes) liked = id != null && _likes.Contains(id);
-                    like.Visible = id != null;
-                    like.Name = liked ? "♥ Убрать из «Мне нравится»" : "♥ Мне нравится";
-                });
-                var dislike = Child(root, prefix + "dislike", "✕ Не нравится — пропустить", DislikeCurrent);
-                dislike.OnShow += (s, e) => Safe("меню", () => dislike.Visible = CurrentId() != null);
+                // играющий трек — наверху (лайк и дизлайк — на первом уровне меню трея и горячими клавишами)
                 var artist = Child(root, prefix + "artist", "Перейти к исполнителю", () => GoToArtist(CurrentId()));
                 artist.OnShow += (s, e) => Safe("меню", () =>
                 {
