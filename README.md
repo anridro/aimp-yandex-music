@@ -30,8 +30,8 @@
 ## Установка
 
 1. Скачайте архив со страницы [выпусков](https://github.com/anridro/aimp-yandex-music/releases):
-   - `YandexMusic-x64.zip` — для 64-битного AIMP;
-   - `YandexMusic-x86.zip` — для 32-битного.
+   - `YandexMusic-<версия>-x64.zip` — для 64-битного AIMP;
+   - `YandexMusic-<версия>-x86.zip` — для 32-битного.
 
    Не знаете, какой у вас? Попробуйте x64; если плагин не появится — поставьте x86.
 2. Закройте AIMP и распакуйте папку `YandexMusic` в папку `Plugins` программы AIMP

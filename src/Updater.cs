@@ -20,7 +20,11 @@ namespace AimpYandexMusic
     internal static class Updater
     {
         public static string Arch => Environment.Is64BitProcess ? "x64" : "x86";
-        public static string AssetName => "YandexMusic-" + Arch + ".zip";
+        // YandexMusic-<версия>-x64.zip (до 0.1.0-beta.2 — YandexMusic-x64.zip)
+        public static string AssetName => "YandexMusic-<версия>-" + Arch + ".zip";
+
+        private static bool IsOurAsset(string name) =>
+            name != null && System.Text.RegularExpressions.Regex.IsMatch(name, "^YandexMusic(-[0-9][^/]*)?-" + Arch + @"\.zip$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         public static string PluginDir => Path.GetDirectoryName(typeof(Updater).Assembly.Location);
 
@@ -35,7 +39,7 @@ namespace AimpYandexMusic
                 var rel = J.Arr(J.Parse(body)).FirstOrDefault(x => !J.Bool(x, false, "draft") && (beta || !J.Bool(x, false, "prerelease")));
                 if (rel == null) return new UpdateInfo { Version = "", Newer = false };
                 var ver = (J.Str(rel, "tag_name") ?? "").TrimStart('v');
-                var asset = J.Arr(rel, "assets").FirstOrDefault(a => string.Equals(J.Str(a, "name"), AssetName, StringComparison.OrdinalIgnoreCase));
+                var asset = J.Arr(rel, "assets").FirstOrDefault(a => IsOurAsset(J.Str(a, "name")));
                 return new UpdateInfo
                 {
                     Version = ver,
@@ -77,7 +81,7 @@ namespace AimpYandexMusic
             Directory.CreateDirectory(tmp);
             try
             {
-                var zip = Path.Combine(tmp, AssetName);
+                var zip = Path.Combine(tmp, "update.zip");
                 using (var resp = await YandexApi.Send(new HttpRequestMessage(HttpMethod.Get, u.AssetUrl), 120).ConfigureAwait(false))
                 {
                     if (!resp.IsSuccessStatusCode) throw new YandexException("Архив не скачался (HTTP " + (int)resp.StatusCode + ")");

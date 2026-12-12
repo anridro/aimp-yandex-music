@@ -101,7 +101,7 @@ jobs:
             Copy-Item "sdk/aimp_dotnet_$a.dll" "$d/YandexMusic.dll"
             Copy-Item sdk/AIMP.SDK.dll, sdk/AIMP.Host.dll, $dll.FullName $d
             Copy-Item docs/install.txt "$d/Установка.txt"
-            Compress-Archive -Path $d -DestinationPath "out/YandexMusic-$a.zip" -Force
+            Compress-Archive -Path $d -DestinationPath "out/YandexMusic-${{ steps.ver.outputs.version }}-$a.zip" -Force
           }
           Get-ChildItem out -Filter *.zip | Format-Table Name, Length
 
