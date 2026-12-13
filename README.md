@@ -3,7 +3,7 @@
 Плагин для плеера [AIMP](https://www.aimp.ru) на Windows: слушайте Яндекс Музыку прямо в AIMP —
 без браузера и официального приложения.
 
-**[⬇ Скачать последнюю версию](https://github.com/anridro/aimp-yandex-music/releases)**
+**[⬇ Скачать текущую бету (0.1.0-beta.6)](https://github.com/anridro/aimp-yandex-music/releases/tag/v0.1.0-beta.6)** · [Все выпуски](https://github.com/anridro/aimp-yandex-music/releases)
 
 > Сейчас это бета: плагин только начали проверять в реальном AIMP. Если что-то не работает —
 > Утилиты → Яндекс Музыка → Настройки… → «Самодиагностика и отчёт об ошибке».
