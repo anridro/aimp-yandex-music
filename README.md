@@ -1,88 +1,66 @@
-# Яндекс Музыка для AIMP
+**English** · [Русский](README.ru.md)
 
-Плагин для плеера [AIMP](https://www.aimp.ru) на Windows: слушайте Яндекс Музыку прямо в AIMP —
-без браузера и официального приложения.
+# Yandex Music for AIMP
 
-**[⬇ Скачать последнюю версию](https://github.com/anridro/aimp-yandex-music/releases)**
+Stream Yandex Music directly in [AIMP](https://www.aimp.ru) on Windows. The plugin opens standard AIMP playlists, so you can keep using the player's equalizer and shuffle controls.
 
-> Сейчас это бета: плагин только начали проверять в реальном AIMP. Если что-то не работает —
-> Утилиты → Яндекс Музыка → Настройки… → «Самодиагностика и отчёт об ошибке».
+**[Download beta 0.1.0-beta.6](https://github.com/anridro/aimp-yandex-music/releases/tag/v0.1.0-beta.6)** · [All releases](https://github.com/anridro/aimp-yandex-music/releases)
 
-## Что умеет
+> This plugin is in early beta. If something fails, go to Tools → Yandex Music → Settings → Self-diagnostics and bug report.
 
-| | |
+**Yandex Plus is required for full tracks.** Without it, Yandex provides 30-second previews.
+
+## Features
+
+| Feature | What it does |
 |---|---|
-| 🌊 **Моя волна** | бесконечная: новые треки подгружаются сами, дизлайк учитывается в рекомендациях |
-| ♥ **Мне нравится** | вся ваша коллекция одним плейлистом |
-| 📂 **Мои плейлисты** | список ваших плейлистов — открываются в AIMP двойным щелчком |
-| 📈 **Чарт** | чарт Яндекс Музыки |
-| 🔍 **Поиск** | по трекам; играть сразу или добавить в текущий плейлист |
-| ♥ / ✕ **Лайк и дизлайк** | правый щелчок по треку в плейлисте, меню значка в трее или горячая клавиша — даже когда AIMP свёрнут; оттуда же — переход к исполнителю и альбому |
-| 🤖 **Без ИИ-музыки** | пропускает треки, которые Яндекс пометил как созданные ИИ (настраивается) |
-| 🎧 **Качество** | FLAC без потерь, MP3 320 или экономное 192 кбит/с — переключается прямо в меню, сразу для играющего трека |
-| 🔄 **Автообновление** | проверяет новые версии при запуске AIMP и ставит их в один клик; бета-версии — по желанию |
+| 🌊 My Wave | Automatically loads more tracks and uses dislikes to refine recommendations. |
+| ♥ Liked tracks | Opens your collection as one playlist. |
+| 📂 My playlists | Double-click any of your playlists to open it in AIMP. |
+| 📈 Chart | Browse the Yandex Music chart. |
+| 🔍 Search | Play a result immediately or add it to the current playlist. |
+| ♥ / ✕ Ratings | Like or dislike tracks from a playlist, the tray menu or a global shortcut. |
+| 🤖 AI filter | Optionally skip tracks Yandex labels as AI-generated. |
+| 🎧 Quality | Switch the current track between lossless FLAC and MP3 at 320 or 192 kbps. |
+| 🔄 Updates | Check on startup and install with one click. Beta updates are optional. |
 
-Всё открывается обычными плейлистами AIMP («Яндекс: Моя волна», «Яндекс: Мне нравится» и т. д.),
-поэтому работают эквалайзер, перемешивание и другие функции самого AIMP.
+<a id="установка"></a>
 
-Нужен **Яндекс Плюс** — без него Яндекс отдаёт только 30-секундные отрывки треков.
+## Installation
 
-## Установка
+Designed for AIMP 5.40 or later and .NET Framework 4.8.
 
-1. Скачайте архив со страницы [выпусков](https://github.com/anridro/aimp-yandex-music/releases):
-   - `YandexMusic-<версия>-x64.zip` — для 64-битного AIMP;
-   - `YandexMusic-<версия>-x86.zip` — для 32-битного.
+1. Download the [release archive](https://github.com/anridro/aimp-yandex-music/releases) matching **AIMP's architecture**. Use `YandexMusic-<version>-x64.zip` for 64-bit AIMP or `YandexMusic-<version>-x86.zip` for 32-bit AIMP.
+2. Close AIMP. Extract the `YandexMusic` folder into AIMP's `Plugins` folder, usually `C:\Program Files\AIMP\Plugins`. Check that the DLL is at `AIMP\Plugins\YandexMusic\YandexMusic.dll`.
+3. Start AIMP. Choose **Tools → Yandex Music → Sign in** and enter the displayed code on Yandex's site. If the menu is missing, enable Yandex Music in Settings → Plugins.
 
-   Не знаете, какой у вас? Попробуйте x64; если плагин не появится — поставьте x86.
-2. Закройте AIMP и распакуйте папку `YandexMusic` в папку `Plugins` программы AIMP
-   (обычно `C:\Program Files\AIMP\Plugins`). Должно получиться `AIMP\Plugins\YandexMusic\YandexMusic.dll`.
-3. Запустите AIMP → меню **Утилиты → Яндекс Музыка → Войти…** Откроется страница Яндекса — введите показанный код.
+## Rate tracks and navigate
 
-Если пункта меню нет: Настройки AIMP → Плагины → включите «Яндекс Музыка».
-Нужен .NET Framework 4.8 (уже есть в Windows 10 и 11). Рассчитан на AIMP 5.40 и новее.
+- Right-click one or more tracks and choose Yandex Music to like or dislike them. Use the same menu to open an artist or album.
+- Right-click the AIMP tray icon to rate the current track. Artist and album links are in the Yandex Music submenu.
+- In Settings → Hotkeys → Yandex Music, assign shortcuts to toggle a like, dislike and skip, start My Wave or switch quality. They work even when AIMP is minimized.
 
-## Лайк в один щелчок
+## Troubleshooting
 
-- **Правый щелчок по треку** в плейлисте → **Яндекс Музыка** → «♥ Мне нравится» / «✕ Не нравится» (можно выделить несколько треков сразу), «Перейти к исполнителю» и «Перейти к альбому».
-- **Значок AIMP в трее** → правый щелчок → «♥ Мне нравится» / «✕ Не нравится» сразу на первом уровне; в подменю **Яндекс Музыка** — ещё «Перейти к исполнителю» и «Перейти к альбому».
-- **Горячие клавиши** — работают, даже когда AIMP свёрнут. Назначаются один раз:
-  Настройки AIMP → Горячие клавиши → группа **«Яндекс Музыка»**: лайк / убрать лайк,
-  «не нравится — пропустить», запуск «Моей волны», переключение качества.
+If a track will not play, check sign-in and Yandex Plus under Tools → Yandex Music → Settings. Self-diagnostics checks connectivity and opens a GitHub report without your token or playlist names. Settings and logs are stored in the AIMP profile as `YandexMusic.json` and `YandexMusic.log`.
 
-## Если что-то не так
+## Support the project
 
-- **Трек не играет** — проверьте вход и Яндекс Плюс: Утилиты → Яндекс Музыка → Настройки…
-- **Отчёт об ошибке** — там же кнопка «Самодиагностика и отчёт об ошибке»: проверит связь с Яндексом
-  и откроет страницу отчёта на GitHub. В отчёте нет токена и названий ваших плейлистов.
-- Настройки и журнал лежат в папке профиля AIMP: `YandexMusic.json`, `YandexMusic.log`.
+Support this free, ad-free project on [Boosty](https://boosty.to/anridro). For USDT donations, match the network and address exactly. Transfers to the wrong address or network may be lost.
 
-## Поддержать проект
-
-Плагин бесплатный, без рекламы и с открытым кодом. Если он вам нравится и хочется помочь развитию
-(его и [Qwidamp](https://github.com/anridro/qwidamp)) — поддержите автора на **[Boosty](https://boosty.to/anridro)**.
-
-Или переводом **USDT** — выберите сеть и отправляйте только на адрес именно этой сети:
-
-| Сеть | Адрес |
-| --- | --- |
-| **TRON (TRC20)** — комиссия ниже | `TWLUGt7f2NdEBPqYKy3gFzkmZN5Cr1ubnq` |
+| Network | Address |
+|---|---|
+| **TRON (TRC20)** | `TWLUGt7f2NdEBPqYKy3gFzkmZN5Cr1ubnq` |
 | **Ethereum (ERC20)** | `0xa881797747289d781ef745b22053cbe34f732e60` |
 
-Перевод в другой сети (например, BEP20) или не на тот адрес потеряется. Спасибо!
+Wallet QR codes are available under Tools → Yandex Music → Support the author.
 
-В самом плагине: Утилиты → Яндекс Музыка → «♥ Поддержать автора…» — там же QR-коды для камеры кошелька.
+## How it works
 
-## Как это устроено
+The C# plugin uses the [AIMP .NET SDK](https://github.com/martin211/aimp_dotnet). AIMP passes URLs such as `yandexmusic://track/<id>.mp3` to the plugin, which streams audio as it downloads. The plugin uses an unofficial API like [MarshalX/yandex-music-api](https://github.com/MarshalX/yandex-music-api). It is independent of Yandex and AIMP.
 
-Плагин написан на C# поверх [AIMP .NET SDK](https://github.com/martin211/aimp_dotnet).
-Треки открываются по адресам `yandexmusic://track/<id>.mp3`: AIMP передаёт их плагину,
-а тот скачивает MP3 из Яндекса и отдаёт плееру по мере загрузки — воспроизведение начинается сразу.
-API Яндекс Музыки — неофициальный (как в [MarshalX/yandex-music-api](https://github.com/MarshalX/yandex-music-api)).
-Плагин не связан с Яндексом и AIMP.
+Related project: [Qwidamp](https://github.com/anridro/qwidamp), a Winamp-style player for Android, Windows and browsers.
 
-Родственный проект — [Qwidamp](https://github.com/anridro/qwidamp): Яндекс Музыка в интерфейсе Winamp
-для Android, Windows и браузеров.
-
-## Лицензия
+## License
 
 [MIT](LICENSE)

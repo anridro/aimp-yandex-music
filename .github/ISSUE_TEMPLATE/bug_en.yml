@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a problem in Yandex Music for AIMP.
+title: 'Bug: '
+body:
+- type: markdown
+  attributes:
+    value: This report will be public. Remove passwords, tokens, cookies, account details and private playlist names. Report vulnerabilities [privately](https://github.com/anridro/aimp-yandex-music/blob/main/SECURITY.md).
+- type: input
+  id: version
+  attributes:
+    label: Version and environment
+    description: Include the plugin version, AIMP version and architecture (x86 or x64).
+  validations:
+    required: true
+- type: textarea
+  id: what
+  attributes:
+    label: What happened
+    description: How can we reproduce this? What did you expect and what happened instead?
+  validations:
+    required: true
+- type: textarea
+  id: diag
+  attributes:
+    label: Diagnostic report
+    description: Review the report and keep only relevant lines.
+    render: text
+  validations:
+    required: false
