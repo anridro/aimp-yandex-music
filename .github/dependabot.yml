@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: "nuget" # .NET / C# (src/*.csproj)
+    directory: "/src"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions" # версии действий в build.yml
+    directory: "/"
+    schedule:
+      interval: "weekly"
